@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, AlertCircle, MessageSquareWarning } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Search, Filter, MessageSquareWarning } from 'lucide-react';
+
 import { getRequestHistory } from '../../services/student.service';
-import { formatDate, getStatusBadgeClass, getPriorityBadgeClass } from '../../utils/helpers';
+import { formatDate, getStatusBadgeClass, getPriorityBadgeClass, priorityLabel } from '../../utils/helpers';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import Loader from '../../components/common/Loader';
@@ -17,6 +17,7 @@ export default function MyRequests() {
   const [error, setError] = useState('');
   
   // Search, Filter & Pagination states
+  const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -25,11 +26,12 @@ export default function MyRequests() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
-  const fetchRequests = async () => {
+  const fetchRequests = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       const params = { page, limit };
-      if (search.trim()) params.search = search;
+      if (query) params.search = query;
       if (status) params.status = status;
 
       const res = await getRequestHistory(params);
@@ -43,16 +45,17 @@ export default function MyRequests() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, status, limit, query]);
 
   useEffect(() => {
-    fetchRequests();
-  }, [page, status]);
+    const initial = setTimeout(fetchRequests, 0);
+    return () => clearTimeout(initial);
+  }, [fetchRequests]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
-    fetchRequests();
+    setQuery(search.trim());
   };
 
   return (
@@ -68,6 +71,7 @@ export default function MyRequests() {
         </Button>
       </div>
 
+      {error && <p role="alert" className="text-rose-600">{error}</p>}
       {/* Search & Filters */}
       <div className="p-4 bg-white border border-slate-100 rounded-2xl shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
         <form onSubmit={handleSearchSubmit} className="flex gap-2 w-full md:max-w-md">
@@ -98,10 +102,8 @@ export default function MyRequests() {
             <option value="PENDING">Pending</option>
             <option value="ASSIGNED">Assigned</option>
             <option value="IN_PROGRESS">In Progress</option>
-            <option value="OTP_PENDING">OTP Pending</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
-            <option value="REJECTED">Rejected</option>
           </select>
         </div>
       </div>
@@ -134,7 +136,7 @@ export default function MyRequests() {
                     {req.category?.categoryName || 'Service'}
                   </span>
                   <span className={`px-2.5 py-0.5 text-[9px] font-bold rounded-full border ${getPriorityBadgeClass(req.priority)}`}>
-                    {req.priority === 3 ? 'High' : req.priority === 2 ? 'Medium' : 'Low'} Priority
+                    {priorityLabel(req.priority)} Priority
                   </span>
                 </div>
                 

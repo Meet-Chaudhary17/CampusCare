@@ -1,1 +1,33 @@
 @import "tailwindcss";
+@import "./styles/campus.css";
+@import "./styles/portal.css";
+@import "./styles/panels.css";
+@import "./styles/forms.css";
+
+@font-face {
+  font-family:"DM Sans";
+  src:url("@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight:100 1000;
+  font-display:swap;
+}
+@theme {
+  --font-sans:"DM Sans",Arial,sans-serif;
+  --color-indigo-50:#e8f2e5;
+  --color-indigo-100:#dcebd9;
+  --color-indigo-200:#b9d6c1;
+  --color-indigo-400:#43856f;
+  --color-indigo-500:#237257;
+  --color-indigo-600:#11543f;
+  --color-indigo-700:#0f4837;
+  --color-indigo-800:#113d31;
+  --color-slate-50:#f4f5ef;
+  --color-slate-100:#e7eae1;
+  --color-slate-200:#d2d9cc;
+  --color-slate-300:#9ba99f;
+  --color-slate-400:#607268;
+  --color-slate-500:#53635b;
+  --color-slate-600:#45594e;
+  --color-slate-700:#304b40;
+  --color-slate-800:#183d30;
+  --color-slate-900:#122f25;
+}

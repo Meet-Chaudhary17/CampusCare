@@ -1,24 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Clipboard, FileText, AlertCircle, Wrench } from 'lucide-react';
+import { Clipboard, Wrench } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createRequest } from '../../services/student.service';
-import useAuth from '../../hooks/useAuth';
+import api from '../../services/axios';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 
-const PREDEFINED_CATEGORIES = [
-  { id: 1, name: 'Cleaning' },
-  { id: 2, name: 'Electrical Maintenance' },
-  { id: 3, name: 'Plumbing' },
-  { id: 4, name: 'AC Maintenance' },
-  { id: 5, name: 'Furniture & Carpentry' }
-];
+
 
 export default function CreateRequest() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const [categories,setCategories] = useState([]);
   const preSelectedCategory = location.state?.category || '';
 
   // Form fields
@@ -30,18 +24,18 @@ export default function CreateRequest() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
-  // Map pre-selected category
   useEffect(() => {
-    if (preSelectedCategory) {
-      const normalized = preSelectedCategory.toLowerCase();
-      const match = PREDEFINED_CATEGORIES.find(t => 
-        t.name.toLowerCase().includes(normalized) || 
-        normalized.includes(t.id)
-      );
-      if (match) {
-        setServiceTypeId(match.id);
+    const controller = new AbortController();
+    api.get('/students/service-types',{signal:controller.signal}).then(({data}) => {
+      const active = data.data;
+      setCategories(active);
+      if (preSelectedCategory) {
+        const label = preSelectedCategory.toLowerCase();
+        const selected = active.find(c => c.categoryName.toLowerCase().includes(label) || String(c.id) === label);
+        if (selected) setServiceTypeId(selected.id);
       }
-    }
+    }).catch(() => { if (!controller.signal.aborted) toast.error('Could not load available services.'); });
+    return () => controller.abort();
   }, [preSelectedCategory]);
 
   const handleSubmit = async (e) => {
@@ -64,7 +58,7 @@ export default function CreateRequest() {
         title,
         description,
         category_id: Number(serviceTypeId),
-        room_number: user?.roomNumber || user?.room_number || ''
+        priority: ['LOW','NORMAL','HIGH'][priority-1]
       });
       toast.success(response.message || 'Service request submitted successfully!');
       navigate('/student/dashboard');
@@ -82,16 +76,16 @@ export default function CreateRequest() {
           <Wrench className="w-5 h-5" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Submit a Service Request</h2>
-          <p className="text-xs font-semibold text-slate-400 mt-1">Provide details of the room maintenance required</p>
+          <h2 className="text-xl font-bold text-slate-800">Request a service</h2>
+          <p className="text-xs font-semibold text-slate-400 mt-1">Tell your block’s maintenance team what you need.</p>
         </div>
       </div>
 
       <form className="space-y-4" onSubmit={handleSubmit}>
         {/* Service Type selector */}
         <div className="flex flex-col gap-1.5 w-full">
-          <label className="text-xs font-bold text-slate-700">
-            Service Category <span className="text-rose-500">*</span>
+          <label htmlFor="serviceTypeId" className="text-xs font-bold text-slate-700">
+            Service category <span className="text-rose-500">*</span>
           </label>
           <select
             id="serviceTypeId"
@@ -104,10 +98,10 @@ export default function CreateRequest() {
                 : 'border-slate-200 text-slate-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'}
             `}
           >
-            <option value="">Select a Service Category</option>
-            {PREDEFINED_CATEGORIES.map((cat) => (
+            <option value="">Choose a service</option>
+            {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
-                {cat.name}
+                {cat.categoryName}
               </option>
             ))}
           </select>
@@ -133,7 +127,7 @@ export default function CreateRequest() {
             id="description"
             required
             rows={4}
-            placeholder="Please detail the issue here, including room specifics or timestamps if needed..."
+            placeholder="Where in your room is the issue? When did it start?"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className={`
@@ -146,8 +140,8 @@ export default function CreateRequest() {
           {errors.description && <span className="text-xs font-medium text-rose-500 pl-1">{errors.description}</span>}
         </div>
 
-        <div className="flex flex-col gap-1.5 w-full">
-          <label className="text-xs font-bold text-slate-700">Priority Level</label>
+        <fieldset>
+          <legend className="text-sm font-bold text-slate-700 mb-2">Priority</legend>
           <div className="flex gap-4">
             {[
               { label: 'Low', val: 1 },
@@ -167,7 +161,7 @@ export default function CreateRequest() {
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
           <Button variant="outline" onClick={() => navigate('/student/dashboard')} disabled={loading}>

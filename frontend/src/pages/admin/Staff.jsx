@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Search, UserCheck, UserX, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getStaff, toggleStaffStatus } from '../../services/admin.service';
@@ -11,6 +11,7 @@ import Pagination from '../../components/common/Pagination';
 export default function Staff() {
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
@@ -18,51 +19,38 @@ export default function Staff() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
-  const fetchStaff = async () => {
+  const fetchStaff = useCallback(async () => {
     setLoading(true);
     try {
       const params = { page, limit };
-      if (search.trim()) params.search = search;
+      if (query) params.search = query;
       
       const res = await getStaff(params);
       setStaffList(res.data.staff || []);
       setTotalPages(res.data.pagination?.totalPages || 1);
       setHasNextPage(res.data.pagination?.hasNextPage || false);
       setHasPreviousPage(res.data.pagination?.hasPreviousPage || false);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load staff listing.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, limit, query]);
 
   useEffect(() => {
-    fetchStaff();
-  }, [page]);
+    const initial = setTimeout(fetchStaff, 0);
+    return () => clearTimeout(initial);
+  }, [fetchStaff]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
-    fetchStaff();
+    setQuery(search.trim());
   };
 
   const handleToggleStatus = async (staffId, currentActive) => {
-    let floorVal = undefined;
-    if (!currentActive) {
-      const floorInput = prompt('Please assign a floor number for this staff member (1-99):');
-      if (floorInput === null) {
-        return; // Admin cancelled the prompt
-      }
-      const parsedFloor = parseInt(floorInput, 10);
-      if (isNaN(parsedFloor) || parsedFloor <= 0 || parsedFloor > 99) {
-        toast.error('Invalid floor number. Floor must be a number between 1 and 99.');
-        return;
-      }
-      floorVal = parsedFloor;
-    }
-
     try {
-      await toggleStaffStatus(staffId, !currentActive, floorVal);
+      await toggleStaffStatus(staffId, !currentActive);
       toast.success(currentActive ? 'Staff deactivated successfully!' : 'Staff account activated successfully!');
       fetchStaff();
     } catch (err) {
@@ -74,7 +62,7 @@ export default function Staff() {
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold text-slate-800">Staff Directory</h2>
-        <p className="text-xs font-semibold text-slate-400 mt-1">Manage staff specialization, block coordinates and activation states</p>
+        <p className="text-xs font-semibold text-slate-400 mt-1">Manage staff skills, hostel blocks and account access.</p>
       </div>
 
       {/* Search Header */}
@@ -122,22 +110,17 @@ export default function Staff() {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {staffList.map((staff) => (
                   <tr key={staff.id} className="hover:bg-slate-50/50">
-                    <td className="px-6 py-4 font-bold text-slate-800">{staff.name}</td>
-                    <td className="px-6 py-4">{staff.employeeId}</td>
+                    <td className="px-6 py-4 font-bold text-slate-800">{staff.name}<div className="text-xs font-normal text-slate-500">{staff.email}</div></td>
+                    <td className="px-6 py-4">{staff.employeeId || 'Not provided'}</td>
                     <td className="px-6 py-4">
                       <div className="flex flex-col gap-1">
                         <span className="px-2 py-0.5 text-[9px] font-bold text-indigo-600 bg-indigo-50 rounded-full border border-indigo-100 w-fit">
-                          P: {staff.primaryRole || staff.role}
+                          {staff.role}
                         </span>
-                        {staff.secondaryRole && (
-                          <span className="px-2 py-0.5 text-[9px] font-bold text-teal-600 bg-teal-50 rounded-full border border-teal-100 w-fit mt-1">
-                            S: {staff.secondaryRole}
-                          </span>
-                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      Block {staff.block?.name || 'N/A'} {staff.floor !== null && staff.floor !== undefined ? `(Floor ${staff.floor})` : '(Floor: Unassigned)'}
+                      {staff.block?.name || 'Unassigned'}
                     </td>
                     <td className="px-6 py-4">
                       <span className={`

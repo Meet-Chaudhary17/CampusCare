@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Button from './Button';
 
@@ -6,8 +5,8 @@ export default function Pagination({
   page,
   totalPages,
   onPageChange,
-  hasNextPage,
-  hasPreviousPage,
+  hasNextPage = page < totalPages,
+  hasPreviousPage = page > 1,
   className = ''
 }) {
   if (totalPages <= 1) return null;

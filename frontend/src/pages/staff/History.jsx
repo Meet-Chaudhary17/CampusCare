@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { History, ClipboardList } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ClipboardList } from 'lucide-react';
 import { getAssignedRequests } from '../../services/staff.service';
 import { formatDate, getStatusBadgeClass } from '../../utils/helpers';
 import Loader from '../../components/common/Loader';
@@ -9,6 +9,7 @@ import Pagination from '../../components/common/Pagination';
 export default function HistoryPage() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
   const [limit] = useState(5);
   const [totalPages, setTotalPages] = useState(1);
@@ -18,20 +19,21 @@ export default function HistoryPage() {
   useEffect(() => {
     const fetchHistory = async () => {
       setLoading(true);
+      setFailed(false);
       try {
         const res = await getAssignedRequests({ page, limit, status: 'COMPLETED' });
         setRequests(res.data.requests || []);
         setTotalPages(res.data.pagination?.totalPages || 1);
         setHasNextPage(res.data.pagination?.hasNextPage || false);
         setHasPreviousPage(res.data.pagination?.hasPreviousPage || false);
-      } catch (err) {
-        console.error('Failed to load completed task history', err);
+      } catch {
+        setFailed(true);
       } finally {
         setLoading(false);
       }
     };
     fetchHistory();
-  }, [page]);
+  }, [page, limit]);
 
   return (
     <div className="space-y-6">
@@ -44,6 +46,8 @@ export default function HistoryPage() {
         <div className="flex h-64 items-center justify-center">
           <Loader size="lg" />
         </div>
+      ) : failed ? (
+        <p role="alert" className="panel">Could not load your work history. Please reload.</p>
       ) : requests.length === 0 ? (
         <EmptyState 
           title="No completed requests" 

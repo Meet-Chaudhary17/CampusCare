@@ -1,3 +1,3 @@
-# Room-Bot Frontend
+# CampusCare Frontend
 
-Initialized skeleton for Room-Bot Service React application.
+React and Vite frontend for hostel service requests and maintenance.

@@ -1,46 +1,6 @@
+import { consumeOtp } from '../services/otp.js';
+import { AppError } from '../utils/app-error.js';
 import { BaseRepository } from './base.repository.js';
-
-function getDefaultTime(role) {
-  if (role === 'CLEANING') return 420;
-  if (role === 'ELECTRICAL_MAINTENANCE') return 1200;
-  if (role === 'PLUMBING') return 1800;
-  if (role === 'FURNITURE_REPAIR') return 1500;
-  return 900;
-}
-
-async function updateStaffWorkload(tx, staffId) {
-  const assigned = await tx.serviceRequest.findMany({
-    where: {
-      assignedStaffId: staffId,
-      requestStatus: { in: ['ASSIGNED', 'IN_PROGRESS'] }
-    },
-    include: { category: true }
-  });
-
-  const categoryIds = [...new Set(assigned.map(r => r.categoryId))];
-  const statsList = categoryIds.length > 0
-    ? await tx.staffCategoryStats.findMany({
-        where: { staffId, categoryId: { in: categoryIds } }
-      })
-    : [];
-  const statsMap = new Map(statsList.map(s => [s.categoryId, s]));
-
-  let workload = 0;
-  for (const req of assigned) {
-    const stats = statsMap.get(req.categoryId);
-    const avg = stats && stats.completedCount > 0 ? stats.averageTime : 0;
-    if (avg > 0) {
-      workload += avg;
-    } else {
-      workload += getDefaultTime(req.category.serviceRole);
-    }
-  }
-
-  await tx.staff.update({
-    where: { id: staffId },
-    data: { currentWorkload: workload }
-  });
-}
 
 export class StaffRepository extends BaseRepository {
   profile(id) {
@@ -65,7 +25,7 @@ export class StaffRepository extends BaseRepository {
 
     if (status) {
       const normalizedStatus = status === 'In Progress' ? 'IN_PROGRESS' : status === 'Assigned' ? 'ASSIGNED' : status.toUpperCase();
-      if (['ASSIGNED', 'IN_PROGRESS'].includes(normalizedStatus)) {
+      if (['ASSIGNED', 'IN_PROGRESS', 'COMPLETED'].includes(normalizedStatus)) {
         where.requestStatus = normalizedStatus;
       }
     }
@@ -102,6 +62,8 @@ export class StaffRepository extends BaseRepository {
           categoryId: true,
           createdAt: true,
           assignedAt: true,
+          completedAt: true,
+          feedback: {select:{rating:true,comments:true,submittedAt:true}},
           category: {
             select: { id: true, categoryName: true }
           },
@@ -115,7 +77,7 @@ export class StaffRepository extends BaseRepository {
             }
           }
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: where.requestStatus === 'COMPLETED' ? {completedAt:'desc'} : {createdAt:'desc'},
         skip,
         take: limit
       }),
@@ -157,12 +119,6 @@ export class StaffRepository extends BaseRepository {
     });
   }
 
-  createOtp(data) {
-    return this.prisma.otpVerification.create({
-      data
-    });
-  }
-
   findRoomOccupants(blockId, roomNumber) {
     return this.prisma.student.findMany({
       where: {
@@ -178,88 +134,15 @@ export class StaffRepository extends BaseRepository {
     });
   }
 
-  findLatestOtp(studentId) {
-    return this.prisma.otpVerification.findFirst({
-      where: {
-        userType: 'STUDENT',
-        userId: studentId,
-        purpose: 'COMPLETION',
-        verifiedAt: null
-      },
-      orderBy: { createdAt: 'desc' }
+  completeRequest(requestId, staffId, otp, completedAt) {
+    return this.prisma.$transaction(async tx => {
+      await consumeOtp(tx,otp);
+      const changed = await tx.serviceRequest.updateMany({
+        where:{id:requestId,assignedStaffId:staffId,requestStatus:'IN_PROGRESS'},
+        data:{requestStatus:'COMPLETED',completedAt}
+      });
+      if (!changed.count) throw new AppError(409,'INVALID_STATUS_TRANSITION','Request changed. Refresh the page.');
     });
-  }
-
-  updateOtp(otpId, data) {
-    return this.prisma.otpVerification.update({
-      where: { id: otpId },
-      data
-    });
-  }
-
-  completeRequest(requestId, staffId, otpId, completedAt) {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.otpVerification.update({
-        where: { id: otpId },
-        data: { verifiedAt: completedAt }
-      });
-
-      const req = await tx.serviceRequest.findUnique({
-        where: { id: requestId }
-      });
-      if (!req) throw new Error('Request not found.');
-
-      await tx.serviceRequest.updateMany({
-        where: {
-          id: requestId,
-          assignedStaffId: staffId,
-          requestStatus: 'IN_PROGRESS'
-        },
-        data: {
-          requestStatus: 'COMPLETED',
-          completedAt
-        }
-      });
-
-      const T = req.pausedDuration !== null ? req.pausedDuration : 0;
-      const stats = await tx.staffCategoryStats.findUnique({
-        where: {
-          staffId_categoryId: {
-            staffId,
-            categoryId: req.categoryId
-          }
-        }
-      });
-
-      let X_new = 1;
-      let Y_new = T;
-
-      if (stats) {
-        const X = stats.completedCount;
-        const Y = stats.averageTime;
-        X_new = X + 1;
-        Y_new = (X * Y + T) / (X + 1);
-
-        await tx.staffCategoryStats.update({
-          where: { id: stats.id },
-          data: {
-            completedCount: X_new,
-            averageTime: Y_new
-          }
-        });
-      } else {
-        await tx.staffCategoryStats.create({
-          data: {
-            staffId,
-            categoryId: req.categoryId,
-            completedCount: X_new,
-            averageTime: Y_new
-          }
-        });
-      }
-
-      await updateStaffWorkload(tx, staffId);
-    }, { timeout: 20000 });
   }
 
   async serviceHistory(staffId, { page = 1, limit = 10 } = {}) {

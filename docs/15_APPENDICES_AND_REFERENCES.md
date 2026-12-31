@@ -1212,7 +1212,7 @@ The backend connects to PostgreSQL using environment variables.
 
 | Environment Variable | Description | Example |
 |----------------------|-------------|---------|
-| DATABASE_URL | Prisma database connection string | postgresql://user:password@host:5432/roombot |
+| DATABASE_URL | Prisma database connection string | <private PostgreSQL connection URL> |
 | DB_HOST | Database server host | localhost |
 | DB_PORT | Database port | 5432 |
 | DB_NAME | Database name | roombot |
@@ -1323,13 +1323,13 @@ PORT=5000
 
 DATABASE_URL=postgresql://user:password@localhost:5432/roombot
 
-JWT_SECRET=your_jwt_secret
+JWT_SECRET=
 JWT_EXPIRES_IN=24h
 
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=example@example.com
-SMTP_PASSWORD=your_password
+SMTP_PASSWORD=
 
 UPLOAD_DIRECTORY=uploads
 MAX_FILE_SIZE=5MB

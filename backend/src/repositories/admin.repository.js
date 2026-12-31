@@ -9,41 +9,19 @@ export class AdminRepository extends BaseRepository {
   }
 
   async dashboardStats() {
-    const totalStudents = await this.prisma.student.count();
-    const totalStaff = await this.prisma.staff.count();
-    const totalRequests = await this.prisma.serviceRequest.count();
-
-    const activeRequests = await this.prisma.serviceRequest.count({
-      where: { requestStatus: { in: ['PENDING', 'ASSIGNED', 'IN_PROGRESS'] } }
-    });
-
-    const completedRequests = await this.prisma.serviceRequest.count({
-      where: { requestStatus: 'COMPLETED' }
-    });
-
-    const activeComplaints = await this.prisma.complaint.count({
-      where: { complaintStatus: { in: ['SUBMITTED', 'UNDER_REVIEW'] } }
-    });
-
-    const ratingAggregate = await this.prisma.feedback.aggregate({
-      _avg: { rating: true }
-    });
-    const averageRating = ratingAggregate._avg.rating ? parseFloat(ratingAggregate._avg.rating.toFixed(1)) : 0;
-
-    const statusCounts = await this.prisma.serviceRequest.groupBy({
-      by: ['requestStatus'],
-      _count: { id: true }
-    });
-    const requestStatusCounts = statusCounts.reduce((acc, curr) => {
-      acc[curr.requestStatus] = curr._count.id;
-      return acc;
-    }, {});
-
-    const categoryCounts = await this.prisma.serviceRequest.groupBy({
-      by: ['categoryId'],
-      _count: { id: true }
-    });
-    const categories = await this.prisma.serviceCategory.findMany();
+    const [totalStudents,totalStaff,statusCounts,activeComplaints,ratingAggregate,categoryCounts,categories] = await Promise.all([
+      this.prisma.student.count(), this.prisma.staff.count(),
+      this.prisma.serviceRequest.groupBy({by:['requestStatus'],_count:{id:true}}),
+      this.prisma.complaint.count({where:{complaintStatus:{in:['SUBMITTED','UNDER_REVIEW']}}}),
+      this.prisma.feedback.aggregate({_avg:{rating:true}}),
+      this.prisma.serviceRequest.groupBy({by:['categoryId'],_count:{id:true}}),
+      this.prisma.serviceCategory.findMany()
+    ]);
+    const requestStatusCounts = Object.fromEntries(statusCounts.map(row => [row.requestStatus,row._count.id]));
+    const totalRequests = statusCounts.reduce((sum,row)=>sum+row._count.id,0);
+    const completedRequests = requestStatusCounts.COMPLETED || 0;
+    const activeRequests = totalRequests - completedRequests - (requestStatusCounts.CANCELLED || 0);
+    const averageRating = Number((ratingAggregate._avg.rating || 0).toFixed(1));
     const requestsByServiceType = categoryCounts.map(c => {
       const cat = categories.find(cat => cat.id === c.categoryId);
       const role = cat?.serviceRole;
@@ -99,8 +77,13 @@ export class AdminRepository extends BaseRepository {
     return { items, total };
   }
 
-  async staff({ block, search, page = 1, limit = 20 } = {}) {
+  async staff({ block, search, requestId, page = 1, limit = 20 } = {}) {
     const where = {};
+    if (requestId) {
+      const job = await this.prisma.serviceRequest.findUnique({where:{id:requestId},include:{student:true,category:true}});
+      if (!job) return {items:[],total:0};
+      Object.assign(where,{blockId:job.student.blockId,serviceRole:job.category.serviceRole,isActive:true});
+    }
 
     if (block) {
       where.block = { blockName: block };
@@ -109,6 +92,7 @@ export class AdminRepository extends BaseRepository {
     if (search) {
       where.OR = [
         { fullName: { contains: search, mode: 'insensitive' } },
+        { employeeId: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } }
       ];
     }
@@ -120,8 +104,8 @@ export class AdminRepository extends BaseRepository {
         where,
         include: {
           block: true,
-          assignedRequests: true,
-          feedback: true
+          assignedRequests: { select: { requestStatus: true } },
+          feedback: { select:{rating:true} }
         },
         orderBy: { fullName: 'asc' },
         skip,
@@ -140,6 +124,9 @@ export class AdminRepository extends BaseRepository {
         data: { isBlocked }
       });
 
+      if (isBlocked) await tx.accountCredential.updateMany({
+        where:{userType:'STUDENT',userId:studentId},data:{sessionVersion:{increment:1}}
+      });
       await tx.auditLog.create({
         data: {
           administratorId: adminId,
@@ -166,6 +153,9 @@ export class AdminRepository extends BaseRepository {
         data: updateData
       });
 
+      if (!isActive) await tx.accountCredential.updateMany({
+        where:{userType:'STAFF',userId:staffId},data:{sessionVersion:{increment:1}}
+      });
       await tx.auditLog.create({
         data: {
           administratorId: adminId,
@@ -185,7 +175,7 @@ export class AdminRepository extends BaseRepository {
     const where = {};
 
     if (status) {
-      const normalizedStatus = status === 'In Progress' ? 'IN_PROGRESS' : status === 'Pending' ? 'PENDING' : status === 'Assigned' ? 'ASSIGNED' : status === 'Completed' ? 'COMPLETED' : status === 'Cancelled' ? 'CANCELLED' : status.toUpperCase();
+      const normalizedStatus = status === 'In Progress' ? 'IN_PROGRESS' : status === 'Pending' ? 'PENDING' : status === 'Assigned' ? 'ASSIGNED' : status === 'Completed' ? 'COMPLETED' : status === 'Cancelled' ? 'CANCELLED' : status.toUpperCase().replace(' ','_');
       where.requestStatus = normalizedStatus;
     }
 
@@ -234,7 +224,7 @@ export class AdminRepository extends BaseRepository {
     const where = {};
 
     if (status) {
-      const normalized = status === 'Under Review' ? 'UNDER_REVIEW' : status.toUpperCase();
+      const normalized = status.toUpperCase().replace(' ','_');
       where.complaintStatus = normalized;
     }
 
@@ -303,81 +293,44 @@ export class AdminRepository extends BaseRepository {
     });
   }
 
-  async feedback({ page = 1, limit = 20 } = {}) {
+  async feedback({ page = 1, limit = 20, rating } = {}) {
+    const where = rating ? {rating:Number(rating)} : {};
     const skip = (page - 1) * limit;
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.feedback.findMany({
+        where,
         include: {
-          staff: true,
-          student: true,
-          request: true
+          staff: {select:{fullName:true}},
+          student: {select:{fullName:true}},
+          request: {select:{title:true,category:{select:{categoryName:true}}}}
         },
         orderBy: { submittedAt: 'desc' },
         skip,
         take: limit
       }),
-      this.prisma.feedback.count()
+      this.prisma.feedback.count({where})
     ]);
 
     return { items, total };
   }
 
   async analytics() {
-    const totalStudents = await this.prisma.student.count();
-    const totalStaff = await this.prisma.staff.count();
-    const totalRequests = await this.prisma.serviceRequest.count();
-
-    const completedRequests = await this.prisma.serviceRequest.count({
-      where: { requestStatus: 'COMPLETED' }
-    });
-
-    const cancelledRequests = await this.prisma.serviceRequest.count({
-      where: { requestStatus: 'CANCELLED' }
-    });
-
-    const activeRequests = await this.prisma.serviceRequest.count({
-      where: { requestStatus: { in: ['PENDING', 'ASSIGNED', 'IN_PROGRESS'] } }
-    });
-
-    const totalComplaints = await this.prisma.complaint.count();
-
-    const ratingAggregate = await this.prisma.feedback.aggregate({
-      _avg: { rating: true }
-    });
-    const averageStaffRating = ratingAggregate._avg.rating ? parseFloat(ratingAggregate._avg.rating.toFixed(1)) : 0;
-
-    // Calculate Average Resolution Time in hours
-    // (assignedAt to completedAt)
-    const completedList = await this.prisma.serviceRequest.findMany({
-      where: {
-        requestStatus: 'COMPLETED',
-        assignedAt: { not: null },
-        completedAt: { not: null }
-      },
-      select: { assignedAt: true, completedAt: true }
-    });
-
-    let averageResolutionTime = '0.0 Hours';
-    if (completedList.length > 0) {
-      const totalMs = completedList.reduce((sum, req) => {
-        return sum + (req.completedAt.getTime() - req.assignedAt.getTime());
-      }, 0);
-      const avgHours = totalMs / completedList.length / (1000 * 60 * 60);
-      averageResolutionTime = `${avgHours.toFixed(1)} Hours`;
-    }
-
-    return {
-      totalStudents,
-      totalStaff,
-      totalRequests,
-      completedRequests,
-      cancelledRequests,
-      activeRequests,
-      totalComplaints,
-      averageResolutionTime,
-      averageStaffRating
-    };
+    // Aggregate in PostgreSQL instead of transferring every completed work order.
+    const [row] = await this.prisma.$queryRaw`
+      SELECT (SELECT count(*)::int FROM student) AS "totalStudents",
+        (SELECT count(*)::int FROM staff) AS "totalStaff",
+        (SELECT count(*)::int FROM complaint) AS "totalComplaints",
+        (SELECT COALESCE(round(avg(rating),1),0)::float8 FROM feedback) AS "averageStaffRating",
+        count(*)::int AS "totalRequests",
+        count(*) FILTER (WHERE request_status='COMPLETED')::int AS "completedRequests",
+        count(*) FILTER (WHERE request_status='CANCELLED')::int AS "cancelledRequests",
+        count(*) FILTER (WHERE request_status IN ('PENDING','ASSIGNED','IN_PROGRESS'))::int AS "activeRequests",
+        COALESCE(avg(EXTRACT(epoch FROM (completed_at-assigned_at))/3600)
+          FILTER (WHERE request_status='COMPLETED'),0)::float8 AS hours
+      FROM service_request`;
+    const {hours,...stats} = row;
+    return {...stats,averageResolutionTime:hours.toFixed(1)+' Hours'};
   }
 
   async auditLogs({ page = 1, limit = 50 } = {}) {

@@ -24,6 +24,7 @@ export const adminController = {
   staff: asyncHandler(async (req, res) => {
     const { block, search, page, limit } = req.query;
     const data = await adminService.listStaff({
+      requestId: req.query.requestId ? Number(req.query.requestId) : undefined,
       block,
       search,
       page: page ? Number(page) : undefined,
@@ -113,6 +114,7 @@ export const adminController = {
   complaints: asyncHandler(async (req, res) => {
     const { status, category, block, page, limit } = req.query;
     const data = await adminService.listComplaints({
+      portal:req.query.view === "portal",
       status,
       category,
       block,
@@ -132,6 +134,7 @@ export const adminController = {
   feedback: asyncHandler(async (req, res) => {
     const { page, limit } = req.query;
     const data = await adminService.listFeedback({
+      portal:req.query.view === "portal", rating:req.query.rating,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined
     });

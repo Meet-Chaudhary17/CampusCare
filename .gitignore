@@ -7,4 +7,40 @@ coverage/
 *.log
 postgres-data/
 backend/src/generated/
+.local-pg/
+*.pem
+*.key
+*.dump
+scratch/
 
+# Local deployment settings, keys, database exports and backups
+.vercel/
+.netlify/
+.envrc
+*.env
+*.env.*
+!.env.example
+.npmrc
+.netrc
+*.p12
+*.pfx
+*.jks
+*.ppk
+*.sql.gz
+*.sql.zip
+*.backup
+*.bak
+*.sqlite*
+*.db
+*.zip
+*.7z
+*.tar.gz
+*.tgz
+*.local
+*.tsbuildinfo
+.DS_Store
+.idea/
+.vscode/
+
+# Private project material, separate from the application release
+/patent/

@@ -1,15 +1,14 @@
-import React from 'react';
 import { BrowserRouter as Router } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
-import { SocketProvider } from './context/SocketContext';
+import NotificationProvider from './context/NotificationProvider';
 import AppRoutes from './routes/AppRoutes';
 
 export default function App() {
   return (
     <Router>
       <AuthProvider>
-        <SocketProvider>
+        <NotificationProvider>
           {/* Main App Routes */}
           <AppRoutes />
           
@@ -19,8 +18,8 @@ export default function App() {
             toastOptions={{
               duration: 4000,
               style: {
-                background: '#ffffff',
-                color: '#1e293b',
+                background: '#173e34',
+                color: '#faf9ff',
                 boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
                 borderRadius: '12px',
                 border: '1px solid #f1f5f9',
@@ -30,7 +29,7 @@ export default function App() {
               }
             }}
           />
-        </SocketProvider>
+        </NotificationProvider>
       </AuthProvider>
     </Router>
   );

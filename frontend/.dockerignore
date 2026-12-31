@@ -1,0 +1,16 @@
+.env
+.env.*
+node_modules/
+dist/
+*.key
+*.pem
+*.log
+.git/
+*.env
+*.env.*
+.npmrc
+*.p12
+*.pfx
+*.backup
+*.bak
+.vercel/

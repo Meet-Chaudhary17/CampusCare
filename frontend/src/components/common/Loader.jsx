@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function Loader({ size = 'md', className = '' }) {
   const sizeClasses = {
     sm: 'w-5 h-5 border-2',

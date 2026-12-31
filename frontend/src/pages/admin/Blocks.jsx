@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Home, Trash2, AlertTriangle, Plus } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Home, Trash2, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getBlocks, createBlock, deleteBlock } from '../../services/admin.service';
 import Input from '../../components/common/Input';
@@ -22,21 +22,22 @@ export default function Blocks() {
   const [selectedBlockId, setSelectedBlockId] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const fetchBlocks = async () => {
+  const fetchBlocks = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getBlocks();
       setBlocks(res.data.blocks || []);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load blocks list.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchBlocks();
-  }, []);
+    const initial = setTimeout(fetchBlocks, 0);
+    return () => clearTimeout(initial);
+  }, [fetchBlocks]);
 
   const handleCreateBlockSubmit = async (e) => {
     e.preventDefault();
@@ -121,7 +122,7 @@ export default function Blocks() {
         ) : blocks.length === 0 ? (
           <EmptyState 
             title="No blocks found" 
-            description="Create a block to start assigning student and staff coordinates."
+            description="Add a hostel block to assign students and staff to it."
             icon={Home}
           />
         ) : (
@@ -154,8 +155,8 @@ export default function Blocks() {
       {/* Delete Confirmation Alert */}
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Delete Block Coordinate"
-        message="This action will delete the block coordinate. It will fail if students or staff are currently linked to this block."
+        title="Delete hostel block?"
+        message="You can only delete a block after all students and staff have been moved out of it."
         onConfirm={handleDeleteConfirm}
         onCancel={() => setConfirmOpen(false)}
         loading={deleting}

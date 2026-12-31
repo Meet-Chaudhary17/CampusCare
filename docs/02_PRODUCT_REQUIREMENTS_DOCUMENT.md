@@ -1036,7 +1036,7 @@ Only valid university email addresses are allowed.
 
 Example
 
-student@vitstudent.ac.in
+student@campus.example.edu
 
 (Actual validation pattern can be configured by the administrator.)
 
@@ -1167,21 +1167,7 @@ Administrator registration is NOT supported.
 
 Instead, one predefined administrator account shall exist during database initialization.
 
-Default Username
-
-```
-Meetu_17
-```
-
-Temporary Password
-
-```
-lalila2028
-```
-
-Important:
-
-The password must be stored only as a bcrypt hash.
+The administrator account is provisioned separately in PostgreSQL. At sign-in, the server looks up the username or email and verifies the password against the stored bcrypt hash.
 
 ---
 

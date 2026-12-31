@@ -11,10 +11,10 @@ export const statusUpdate = z.object({
 
 export const verifyOtp = z.object({
   otp: z.string().regex(/^\d{6}$/),
-  studentId: z.coerce.number().int().min(1).optional()
+  studentId: z.coerce.number().int().min(1).max(2147483647).optional()
 });
 
 export const generateOtp = z.object({
-  studentId: z.coerce.number().int().min(1).optional()
+  studentId: z.coerce.number().int().min(1).max(2147483647).optional()
 });
 

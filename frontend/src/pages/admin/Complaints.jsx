@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { MessageSquare, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { MessageSquare, CheckCircle, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getComplaints, resolveComplaint } from '../../services/admin.service';
 import { formatDate } from '../../utils/helpers';
@@ -18,22 +18,23 @@ export default function Complaints() {
   const [limit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
 
-  const fetchComplaints = async () => {
+  const fetchComplaints = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getComplaints({ page, limit });
       setComplaints(res.data.complaints || []);
       setTotalPages(res.data.pagination?.totalPages || 1);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load complaints history.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, limit]);
 
   useEffect(() => {
-    fetchComplaints();
-  }, [page]);
+    const initial = setTimeout(fetchComplaints, 0);
+    return () => clearTimeout(initial);
+  }, [fetchComplaints]);
 
   const handleResolve = async (complaintId) => {
     setResolving(true);

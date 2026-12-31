@@ -1,7 +1,7 @@
 import axios from './axios';
 
-export const fetchNotificationsHistory = async (role) => {
-  const endpoint = role === 'STUDENT' ? '/students/notifications' : '/staff/notifications';
-  const response = await axios.get(endpoint);
-  return response.data;
-};
+const endpoint = role => role === 'STUDENT' ? '/students/notifications' : '/staff/notifications';
+export async function fetchNotificationsHistory(role) {
+  return (await axios.get(endpoint(role))).data;
+}
+export const markRead = (role, through) => axios.patch(endpoint(role), { through });

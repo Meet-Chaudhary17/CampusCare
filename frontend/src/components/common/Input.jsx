@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
 export default function Input({
@@ -35,6 +35,8 @@ export default function Input({
           id={id}
           type={inputType}
           required={required}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? id + "-error" : undefined}
           className={`
             w-full py-3 px-4 rounded-xl border text-sm font-semibold transition-all duration-200 focus:outline-none
             ${Icon ? 'pl-11' : 'pl-4'}
@@ -49,6 +51,7 @@ export default function Input({
         {isPassword && (
           <button
             type="button"
+            aria-label={showPassword ? "Hide password" : "Show password"}
             onClick={() => setShowPassword(!showPassword)}
             className="absolute right-4 text-slate-400 hover:text-slate-600 focus:outline-none"
           >
@@ -58,7 +61,7 @@ export default function Input({
       </div>
 
       {error && (
-        <span className="text-xs font-medium text-rose-500 pl-1">
+        <span id={id + "-error"} className="text-xs font-medium text-rose-500 pl-1">
           {error}
         </span>
       )}

@@ -1124,21 +1124,7 @@ The database must initially contain only one administrator account.
 
 ### Authentication
 
-Default Administrator
-
-Username
-
-```
-Meetu_17
-```
-
-Temporary Password
-
-```
-lalila2028
-```
-
-**Important:** The password must be stored only as a bcrypt hash and never in plain text.
+The administrator account is provisioned separately in PostgreSQL. At sign-in, the server looks up the username or email and verifies the password against the stored bcrypt hash.
 
 ---
 

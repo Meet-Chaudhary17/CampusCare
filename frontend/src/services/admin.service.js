@@ -45,11 +45,6 @@ export const getServiceTypes = async () => {
   return response.data;
 };
 
-export const createServiceType = async (serviceTypeData) => {
-  const response = await axios.post('/admin/service-types', serviceTypeData);
-  return response.data;
-};
-
 export const toggleServiceTypeStatus = async (serviceTypeId, isActive) => {
   const response = await axios.patch(`/admin/service-types/${serviceTypeId}/toggle`, { isActive });
   return response.data;
@@ -66,16 +61,16 @@ export const reassignRequest = async (requestId, staffId) => {
 };
 
 export const getComplaints = async (params) => {
-  const response = await axios.get('/admin/complaints', { params });
+  const response = await axios.get('/admin/complaints', { params:{...params,view:'portal'} });
   return response.data;
 };
 
 export const resolveComplaint = async (complaintId) => {
-  const response = await axios.patch(`/admin/complaints/${complaintId}/resolve`);
+  const response = await axios.patch(`/admin/complaints/${complaintId}/status`, {status:'Resolved'});
   return response.data;
 };
 
 export const getFeedbacks = async (params) => {
-  const response = await axios.get('/admin/feedbacks', { params });
+  const response = await axios.get('/admin/feedbacks', { params:{...params,view:'portal'} });
   return response.data;
 };

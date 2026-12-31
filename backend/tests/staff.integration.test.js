@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { testDatabase, cleanFixtures } from './database.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 
 process.env.NODE_ENV = 'test';
 process.env.PORT = '5001';
-process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://roombot:change_this_database_password@127.0.0.1:5432/roombot?schema=test';
+process.env.DATABASE_URL = testDatabase();
 process.env.JWT_SECRET = 'test-only-secret-that-is-at-least-thirty-two-characters';
 process.env.JWT_EXPIRES_IN = '24h';
 process.env.OTP_EXPIRY_MINUTES = '10';
@@ -15,12 +15,7 @@ process.env.CLIENT_URL = 'http://localhost:5173';
 const { app } = await import('../src/app.js');
 const { prisma } = await import('../src/config/prisma.js');
 
-async function cleanDb() {
-  const tableNames = ['feedback', 'service_request', 'otp_verification', 'account_credentials', 'student', 'staff', 'administrator', 'hostel_block', 'service_category'];
-  for (const tableName of tableNames) {
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${tableName}" RESTART IDENTITY CASCADE;`);
-  }
-}
+async function cleanDb() { await cleanFixtures(prisma); }
 
 async function seedRequired() {
   await prisma.serviceCategory.createMany({
@@ -44,17 +39,14 @@ describe('Staff Module Integration Tests', () => {
     vi.spyOn(emailService, 'sendOtp').mockImplementation(() => Promise.resolve());
 
     // Run migrations on the test schema to ensure schema exists
-    const execSync = (await import('child_process')).execSync;
-    execSync('npx prisma db push --accept-data-loss', {
-      env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL }
-    });
+    await prisma.$connect();
   }, 30000);
 
   beforeEach(async () => {
     await cleanDb();
     await seedRequired();
 
-    const passwordHash = await bcrypt.hash('Password123!', 12);
+    const passwordHash = await bcrypt.hash('Password123!', 4);
 
     // Create staff member
     staffUser = await prisma.staff.create({
@@ -101,8 +93,8 @@ describe('Staff Module Integration Tests', () => {
     });
 
     // Generate JWT tokens
-    staffToken = jwt.sign({ userId: staffUser.id, role: 'STAFF', email: staffUser.email }, process.env.JWT_SECRET);
-    studentToken = jwt.sign({ userId: studentUser.id, role: 'STUDENT', email: studentUser.email }, process.env.JWT_SECRET);
+    staffToken = jwt.sign({ version:0, exp:Math.floor(Date.now()/1000)+3600, userId: staffUser.id, role: 'STAFF', email: staffUser.email }, process.env.JWT_SECRET);
+    studentToken = jwt.sign({ version:0, exp:Math.floor(Date.now()/1000)+3600, userId: studentUser.id, role: 'STUDENT', email: studentUser.email }, process.env.JWT_SECRET);
 
     // Create a service request and assign it to staff
     testRequest = await prisma.serviceRequest.create({
@@ -210,7 +202,8 @@ describe('Staff Module Integration Tests', () => {
           blockId: 1
         }
       });
-      const otherToken = jwt.sign({ userId: otherStaff.id, role: 'STAFF', email: otherStaff.email }, process.env.JWT_SECRET);
+      await prisma.accountCredential.create({data:{userId:otherStaff.id,userType:"STAFF",email:otherStaff.email,emailVerified:true,passwordHash:"unused"}});
+      const otherToken = jwt.sign({ version:0, exp:Math.floor(Date.now()/1000)+3600, userId: otherStaff.id, role: 'STAFF', email: otherStaff.email }, process.env.JWT_SECRET);
 
       await request(app)
         .get(`/api/v1/staff/service-requests/${testRequest.id}`)
@@ -261,7 +254,7 @@ describe('Staff Module Integration Tests', () => {
       });
 
       expect(latestOtp).toBeTruthy();
-      expect(latestOtp.otpCode.length).toBe(6);
+      expect(latestOtp.otpCode.length).toBe(64);
       expect(latestOtp.verifiedAt).toBeNull();
     });
 
@@ -279,7 +272,7 @@ describe('Staff Module Integration Tests', () => {
       await request(app)
         .post(`/api/v1/staff/service-requests/${testRequest.id}/verify-otp`)
         .set('Authorization', `Bearer ${staffToken}`)
-        .send({ otp: latestOtp.otpCode })
+        .send({ otp: (await import('../src/services/email.service.js')).emailService.sendOtp.mock.lastCall[0].otp })
         .expect(200);
 
       const updatedRequest = await prisma.serviceRequest.findUnique({ where: { id: testRequest.id } });
@@ -370,7 +363,7 @@ describe('Staff Module Integration Tests', () => {
       await request(app)
         .post(`/api/v1/staff/service-requests/${testRequest.id}/verify-otp`)
         .set('Authorization', `Bearer ${staffToken}`)
-        .send({ otp: latestRoommateOtp.otpCode, studentId: roommateUser.id })
+        .send({ otp: (await import('../src/services/email.service.js')).emailService.sendOtp.mock.lastCall[0].otp, studentId: roommateUser.id })
         .expect(200);
 
       const updatedRequest = await prisma.serviceRequest.findUnique({ where: { id: testRequest.id } });
@@ -394,6 +387,8 @@ describe('Staff Module Integration Tests', () => {
       expect(response.body.data.length).toBe(1);
       expect(response.body.data[0].requestId).toBe(testRequest.id);
       expect(response.body.data[0].completedOn).toBeTruthy();
+      const portal=await request(app).get('/api/v1/staff/requests?status=COMPLETED').set('Authorization','Bearer '+staffToken).expect(200);
+      expect(portal.body.data.requests[0]).toMatchObject({id:testRequest.id,status:'COMPLETED'});
     });
   });
 

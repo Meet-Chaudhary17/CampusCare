@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Filter, RefreshCw, UserCheck, AlertTriangle } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Search, Filter, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getRequests, reassignRequest, getStaff } from '../../services/admin.service';
-import { formatDate, getStatusBadgeClass, getPriorityBadgeClass } from '../../utils/helpers';
+import { getStatusBadgeClass, getPriorityBadgeClass, priorityLabel } from '../../utils/helpers';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import Loader from '../../components/common/Loader';
@@ -15,6 +15,7 @@ export default function Requests() {
   const [loading, setLoading] = useState(true);
   
   // Search, Filter & Pagination states
+  const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -31,11 +32,11 @@ export default function Requests() {
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [reassigning, setReassigning] = useState(false);
 
-  const fetchRequests = async () => {
+  const fetchRequests = useCallback(async () => {
     setLoading(true);
     try {
       const params = { page, limit };
-      if (search.trim()) params.search = search;
+      if (query) params.search = query;
       if (status) params.status = status;
 
       const res = await getRequests(params);
@@ -43,21 +44,22 @@ export default function Requests() {
       setTotalPages(res.data.pagination?.totalPages || 1);
       setHasNextPage(res.data.pagination?.hasNextPage || false);
       setHasPreviousPage(res.data.pagination?.hasPreviousPage || false);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load service requests.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, status, limit, query]);
 
   useEffect(() => {
-    fetchRequests();
-  }, [page, status]);
+    const initial = setTimeout(fetchRequests, 0);
+    return () => clearTimeout(initial);
+  }, [fetchRequests]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
-    fetchRequests();
+    setQuery(search.trim());
   };
 
   const handleReassignClick = async (req) => {
@@ -65,31 +67,12 @@ export default function Requests() {
     setReassignModalOpen(true);
     setLoadingStaff(true);
     try {
-      // Fetch staff list. We filter in frontend based on Block and Specialization matching requirements
-      const staffRes = await getStaff({ limit: 100 });
-      const staffData = staffRes.data.staff || [];
-      
-      // Filter staff: active, verified, belongs to same Block, matches the role required by service type
-      // Note: backend schemas map request.serviceType.name/role to staff.role
-      const matchedStaff = staffData.filter(s => {
-        const active = s.isActive;
-        const sameBlock = s.blockId === req.student?.blockId;
-        // Check if staff role matches required specialization (role constraint checks)
-        // Service categories require a specific role, e.g. Cleaning -> CLEANING, Electrical -> ELECTRICIAN, etc.
-        const reqRole = req.serviceType?.name?.toUpperCase() || '';
-        let staffRoleMatch = false;
-        
-        if (reqRole.includes('CLEANING')) staffRoleMatch = s.role === 'CLEANING';
-        else if (reqRole.includes('ELECTRICAL')) staffRoleMatch = s.role === 'ELECTRICIAN';
-        else if (reqRole.includes('PLUMBING')) staffRoleMatch = s.role === 'PLUMBER';
-        else if (reqRole.includes('FURNITURE')) staffRoleMatch = s.role === 'CARPENTER';
-        else staffRoleMatch = s.role === 'GENERAL'; // Default fallback role
-
-        return active && sameBlock;
-      });
-
-      setEligibleStaff(matchedStaff);
-    } catch (err) {
+      const response = await getStaff({ limit: 100, requestId: req.id });
+      setEligibleStaff(response.data.staff.filter(s =>
+        s.isActive && s.block?.id === req.student?.block?.id &&
+        s.serviceRole === req.serviceType?.serviceRole && s.id !== req.staff?.id
+      ));
+    } catch {
       toast.error('Failed to load eligible staff members.');
     } finally {
       setLoadingStaff(false);
@@ -155,10 +138,8 @@ export default function Requests() {
             <option value="PENDING">Pending</option>
             <option value="ASSIGNED">Assigned</option>
             <option value="IN_PROGRESS">In Progress</option>
-            <option value="OTP_PENDING">OTP Pending</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
-            <option value="REJECTED">Rejected</option>
           </select>
         </div>
       </div>
@@ -191,7 +172,7 @@ export default function Requests() {
                     {req.serviceType?.name || 'Service'}
                   </span>
                   <span className={`px-2.5 py-0.5 text-[9px] font-bold rounded-full border ${getPriorityBadgeClass(req.priority)}`}>
-                    {req.priority === 3 ? 'High' : req.priority === 2 ? 'Medium' : 'Low'} Priority
+                    {priorityLabel(req.priority)} Priority
                   </span>
                 </div>
                 

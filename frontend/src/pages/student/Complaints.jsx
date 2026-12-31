@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { MessageSquare, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createComplaint, getComplaints } from '../../services/student.service';
@@ -17,21 +17,22 @@ export default function Complaints() {
   const [description, setDescription] = useState('');
   const [errors, setErrors] = useState({});
 
-  const fetchComplaints = async () => {
+  const fetchComplaints = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getComplaints();
       setComplaints(res.data || []);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load complaints history.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchComplaints();
-  }, []);
+    const initial = setTimeout(fetchComplaints, 0);
+    return () => clearTimeout(initial);
+  }, [fetchComplaints]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,7 +49,7 @@ export default function Complaints() {
 
     setSubmitting(true);
     try {
-      const response = await createComplaint({ subject, description });
+      const response = await createComplaint({ title: subject, category_id: 1, description });
       toast.success(response.message || 'Complaint filed successfully!');
       setSubject('');
       setDescription('');
@@ -94,7 +95,7 @@ export default function Complaints() {
               id="description"
               required
               rows={4}
-              placeholder="Describe the complaint in detail, mentioning specific room coordinates or times..."
+              placeholder="What happened? Include the room number and time if relevant."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className={`
@@ -134,7 +135,7 @@ export default function Complaints() {
                 className="p-4 border border-slate-100 rounded-xl flex items-center justify-between gap-4"
               >
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-slate-800">{comp.subject}</p>
+                  <p className="text-xs font-bold text-slate-800">{comp.title}</p>
                   <p className="text-[11px] font-semibold text-slate-500 leading-normal">{comp.description}</p>
                   <p className="text-[9px] text-slate-400 font-medium">
                     Filed: {formatDate(comp.createdAt)}
@@ -144,12 +145,12 @@ export default function Complaints() {
 
                 <span className={`
                   px-2.5 py-1 text-[10px] font-bold rounded-full border flex items-center gap-1.5
-                  ${comp.status === 'RESOLVED' 
+                  ${comp.complaintStatus === 'RESOLVED'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
                     : 'bg-amber-50 text-amber-700 border-amber-200'}
                 `}>
-                  {comp.status === 'RESOLVED' ? <CheckCircle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                  {comp.status}
+                  {comp.complaintStatus === 'RESOLVED' ? <CheckCircle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+                  {comp.complaintStatus}
                 </span>
               </div>
             ))

@@ -1,10 +1,7 @@
-import { randomInt } from 'node:crypto';
+import { issueOtp, checkOtp } from './otp.js';
 import { prisma } from '../config/prisma.js';
-import { env } from '../config/env.js';
 import { AppError } from '../utils/app-error.js';
 import { StaffRepository } from '../repositories/staff.repository.js';
-import { emailService } from './email.service.js';
-import { allocationEngine } from './allocation-engine.service.js';
 
 const repository = new StaffRepository(prisma);
 
@@ -67,6 +64,8 @@ export const staffService = {
       title: req.title,
       description: req.description,
       status: req.requestStatus,
+      createdAt:req.createdAt, assignedAt:req.assignedAt, completedAt:req.completedAt,
+      feedback:req.feedback && {rating:req.feedback.rating,comment:req.feedback.comments,createdAt:req.feedback.submittedAt},
       priority: req.priority,
       serviceType: {
         id: req.category.id,
@@ -182,18 +181,13 @@ export const staffService = {
       throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'OTP can only be generated for requests that are In Progress.');
     }
 
-    const elapsedSeconds = req.startedAt ? Math.round((new Date() - new Date(req.startedAt)) / 1000) : 0;
-    await prisma.serviceRequest.update({
-      where: { id: requestId },
-      data: { pausedDuration: elapsedSeconds }
-    });
-
     const targetStudentId = studentId || req.studentId;
 
     // Verify that the student exists and belongs to the exact same block and room as the request
     const targetStudent = await prisma.student.findFirst({
       where: {
         id: targetStudentId,
+        isBlocked: false,
         blockId: req.student.blockId,
         roomNumber: req.roomNumber
       }
@@ -203,25 +197,8 @@ export const staffService = {
       throw new AppError(400, 'INVALID_RECIPIENT', 'Selected student is not an authorized occupant of this room.');
     }
 
-    const otpCode = String(randomInt(100000, 1000000));
-    const expiresAt = new Date(Date.now() + env.OTP_EXPIRY_MINUTES * 60_000);
-
-    const otpRecord = await repository.createOtp({
-      userType: 'STUDENT',
-      userId: targetStudentId,
-      otpCode,
-      purpose: 'COMPLETION',
-      attempts: 0,
-      expiresAt
-    });
-
-    emailService.sendOtp({
-      to: targetStudent.email,
-      purpose: 'COMPLETION',
-      otp: otpCode
-    }).catch(err => {
-      logger.error('Failed to send completion OTP email in background:', err);
-    });
+    await issueOtp({ scope:'completion:'+requestId, to:targetStudent.email, userType:'STUDENT',
+      userId:targetStudentId, purpose:'COMPLETION', payload:String(staffId) });
   },
 
   async verifyCompletionOtp(requestId, staffId, studentId, otp) {
@@ -240,6 +217,7 @@ export const staffService = {
     const targetStudent = await prisma.student.findFirst({
       where: {
         id: targetStudentId,
+        isBlocked: false,
         blockId: req.student.blockId,
         roomNumber: req.roomNumber
       }
@@ -249,18 +227,10 @@ export const staffService = {
       throw new AppError(400, 'INVALID_RECIPIENT', 'Selected student is not an authorized occupant of this room.');
     }
 
-    const latestOtp = await repository.findLatestOtp(targetStudentId);
-    if (!latestOtp || latestOtp.expiresAt < new Date() || latestOtp.attempts >= 5) {
-      throw new AppError(410, 'OTP_EXPIRED', 'OTP is expired or invalid.');
-    }
-
-    if (latestOtp.otpCode !== otp) {
-      await repository.updateOtp(latestOtp.id, { attempts: { increment: 1 } });
-      throw new AppError(400, 'INVALID_OTP', 'Invalid OTP.');
-    }
-
-    await repository.completeRequest(requestId, staffId, latestOtp.id, new Date());
-    allocationEngine.notifyRequestResolved(req.roomNumber, req.categoryId, staffId);
+    const challenge = await checkOtp('completion:'+requestId, otp, {
+      userId:targetStudentId, payload:String(staffId),purpose:'COMPLETION'
+    });
+    await repository.completeRequest(requestId,staffId,challenge,new Date());
   },
 
   async getHistory(staffId, filters) {
@@ -277,7 +247,10 @@ export const staffService = {
   },
 
   async getProfile(staffId) {
-    const staff = await repository.profile(staffId);
+    const [staff, ratings] = await Promise.all([
+      repository.profile(staffId),
+      prisma.feedback.aggregate({where:{staffId},_count:true,_avg:{rating:true}})
+    ]);
     if (!staff) {
       throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff member not found.');
     }
@@ -285,6 +258,8 @@ export const staffService = {
     return {
       name: staff.fullName,
       email: staff.email,
+      employeeId:staff.employeeId,createdAt:staff.createdAt,
+      ratingAverage:ratings._avg.rating, feedbackCount:ratings._count,
       role: staff.serviceRole === 'CLEANING' ? 'Cleaning' : staff.serviceRole === 'ELECTRICAL_MAINTENANCE' ? 'Electrical Maintenance' : staff.serviceRole === 'PLUMBING' ? 'Plumbing' : staff.serviceRole === 'AC_MAINTENANCE' ? 'AC Maintenance' : staff.serviceRole === 'FURNITURE_REPAIR' ? 'Furniture Repair' : staff.serviceRole,
       block: staff.block.blockName,
       phoneNumber: staff.phoneNumber

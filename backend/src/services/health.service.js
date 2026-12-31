@@ -1,7 +1,7 @@
 export const healthService = {
   getLiveness() {
     return {
-      service: 'room-bot-service-api',
+      service: 'campuscare-api',
       status: 'ok',
       timestamp: new Date().toISOString(),
     };

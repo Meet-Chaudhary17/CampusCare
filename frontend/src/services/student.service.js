@@ -1,5 +1,7 @@
 import axios from './axios';
 
+export const getStudentDashboard = async () => (await axios.get('/students/dashboard')).data;
+
 export const createRequest = async (requestData) => {
   const response = await axios.post('/students/service-requests', requestData);
   return response.data;

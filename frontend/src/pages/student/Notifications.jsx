@@ -1,4 +1,3 @@
-import React from 'react';
 import { Bell, RefreshCw } from 'lucide-react';
 import useNotification from '../../hooks/useNotification';
 import { formatDate } from '../../utils/helpers';
@@ -10,18 +9,18 @@ export default function Notifications() {
 
   return (
     <div className="max-w-3xl mx-auto bg-white p-6 border border-slate-100 rounded-3xl shadow-sm space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
             <Bell className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-xl font-bold text-slate-800">Notifications</h2>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Grievances updates, assignments and completions status logs</p>
+            <p className="text-xs font-semibold text-slate-400 mt-1">Updates on requests and complaints</p>
           </div>
         </div>
 
-        <Button variant="outline" size="sm" onClick={refresh} loading={loading}>
+        <Button variant="outline" size="sm" aria-label="Refresh notifications" onClick={refresh} loading={loading}>
           <RefreshCw className="w-4 h-4" />
           Refresh
         </Button>
@@ -40,7 +39,7 @@ export default function Notifications() {
         ) : (
           notifications.map((notif, index) => (
             <div key={notif.id || index} className="py-4 first:pt-0 last:pb-0 flex items-start gap-4">
-              <span className="text-indigo-500 mt-1">🔔</span>
+              <span className="text-indigo-500 mt-1"><Bell size={18} /></span>
               <div className="space-y-1">
                 <p className="text-xs font-bold text-slate-800 leading-snug">{notif.title}</p>
                 <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">{notif.message}</p>

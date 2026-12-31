@@ -1,4 +1,3 @@
-import React from 'react';
 import Loader from './Loader';
 
 export default function Button({
@@ -31,6 +30,7 @@ export default function Button({
 
   return (
     <button
+      data-variant={variant}
       type={type}
       onClick={onClick}
       disabled={loading || disabled}

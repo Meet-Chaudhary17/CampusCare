@@ -1,3 +1,4 @@
+import { reassign } from './assignment.js';
 import { prisma } from '../config/prisma.js';
 import { AdminRepository } from '../repositories/admin.repository.js';
 import { AppError } from '../utils/app-error.js';
@@ -56,13 +57,13 @@ export const adminService = {
       return {
         id: item.id,
         staffId: item.id,
+        employeeId:item.employeeId,
         name: item.fullName,
         fullName: item.fullName,
         email: item.email,
         phone: item.phoneNumber,
         serviceRole: item.serviceRole,
-        primaryRole: item.primaryRole,
-        secondaryRole: item.secondaryRole,
+        primaryRole: item.serviceRole,
         floor: item.floor,
         role: item.serviceRole === 'CLEANING' ? 'Cleaning' : item.serviceRole === 'ELECTRICAL_MAINTENANCE' ? 'Electrical Maintenance' : item.serviceRole === 'PLUMBING' ? 'Plumbing' : item.serviceRole === 'AC_MAINTENANCE' ? 'AC Maintenance' : item.serviceRole === 'FURNITURE_REPAIR' ? 'Furniture Repair' : item.serviceRole,
         block: { id: item.block.id, name: item.block.blockName },
@@ -108,9 +109,6 @@ export const adminService = {
     if (!staff) {
       throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff member not found.');
     }
-    if (isActive && floor === undefined) {
-      throw new AppError(400, 'FLOOR_REQUIRED', 'Staff floor assignment is required when activating/approving.');
-    }
     await repository.updateStaffStatus(staffId, isActive, floor, adminId, ipAddress);
   },
 
@@ -150,6 +148,7 @@ export const adminService = {
       completedAt: req.completedAt,
       serviceType: {
         id: req.category?.id,
+        serviceRole: req.category?.serviceRole,
         name: req.category?.categoryName || 'Service'
       },
       student: {
@@ -182,24 +181,7 @@ export const adminService = {
     };
   },
 
-  async reassignRequest(requestId, staffId) {
-    const staff = await prisma.staff.findUnique({ where: { id: staffId } });
-    if (!staff) {
-      throw new AppError(404, 'STAFF_NOT_FOUND', 'Staff member not found.');
-    }
-    const request = await prisma.serviceRequest.findUnique({ where: { id: requestId } });
-    if (!request) {
-      throw new AppError(404, 'REQUEST_NOT_FOUND', 'Service request not found.');
-    }
-    await prisma.serviceRequest.update({
-      where: { id: requestId },
-      data: {
-        assignedStaffId: staffId,
-        requestStatus: 'ASSIGNED',
-        assignedAt: new Date()
-      }
-    });
-  },
+  reassignRequest: (id, staffId) => reassign(prisma, id, staffId),
 
   async listBlocks() {
     const blocks = await prisma.hostelBlock.findMany({
@@ -258,7 +240,13 @@ export const adminService = {
   },
 
   async listComplaints(filters) {
-    const { items } = await repository.complaints(filters);
+    const { items, total } = await repository.complaints(filters);
+    if (filters.portal) return {
+      pagination:{total,totalPages:Math.ceil(total/(filters.limit || 10))},
+      complaints:items.map(c=>({id:c.id,subject:c.title,description:c.description,createdAt:c.createdAt,status:c.complaintStatus,
+        student:{name:c.student.fullName,roomNumber:c.student.roomNumber,block:{name:c.student.block.blockName}}
+      }))
+    };
 
     const statusMap = { SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under Review', RESOLVED: 'Resolved', CLOSED: 'Closed' };
 
@@ -287,7 +275,13 @@ export const adminService = {
   },
 
   async listFeedback(filters) {
-    const { items } = await repository.feedback(filters);
+    const { items, total } = await repository.feedback(filters);
+    if (filters.portal) return {
+      pagination:{total,totalPages:Math.ceil(total/(filters.limit || 20))},
+      feedbacks:items.map(f=>({id:f.id,rating:f.rating,comment:f.comments,createdAt:f.submittedAt,
+        request:{title:f.request.title,staff:{name:f.staff.fullName},student:{name:f.student.fullName},serviceType:{name:f.request.category.categoryName}}
+      }))
+    };
 
     return items.map(fb => ({
       staffName: fb.staff.fullName,

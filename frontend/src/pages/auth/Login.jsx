@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import AuthLayout from '../../components/layout/AuthLayout';
+import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Mail, Lock, Wrench } from 'lucide-react';
+import { Mail, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import useAuth from '../../hooks/useAuth';
 import Input from '../../components/common/Input';
@@ -11,9 +12,9 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('campuscare:identifier') || '');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(Boolean(email));
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -45,6 +46,8 @@ export default function Login() {
     setLoading(true);
     try {
       const response = await login(email, password);
+      if (rememberMe) localStorage.setItem('campuscare:identifier', email.trim());
+      else localStorage.removeItem('campuscare:identifier');
       toast.success(response.message || 'Login successful!');
       
       const userObj = response.data.user;
@@ -54,7 +57,11 @@ export default function Login() {
       }
       
       // Redirect based on role
-      if (from) {
+      if (role === 'STUDENT' && location.state?.serviceRequest) {
+        navigate('/student/services', { replace: true, state: location.state.serviceRequest });
+      } else if (role === 'STUDENT' && location.state?.trackRequest) {
+        navigate('/student/history', { replace:true });
+      } else if (from) {
         navigate(from, { replace: true });
       } else if (role === 'STUDENT') {
         navigate('/student/dashboard');
@@ -71,90 +78,74 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md flex flex-col items-center">
-        {/* Logo */}
-        <div className="flex items-center gap-2 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <span className="font-extrabold text-slate-800 text-lg leading-tight">
-            Room-Bot <span className="text-indigo-600">Service</span>
-          </span>
-        </div>
+    <AuthLayout>
+      <div className="mb-6">
+        <h2 className="text-xl font-bold text-slate-800">Welcome back</h2>
+        <p className="text-xs font-semibold text-slate-400 mt-1">Sign in to manage your hostel services.</p>
       </div>
 
-      <div className="mt-2 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-slate-100 rounded-2xl border border-slate-100 sm:px-10">
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-slate-800">Sign in to your account</h2>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Enter your credentials to access the platform</p>
+      <form className="space-y-4" onSubmit={handleLogin}>
+        <Input
+          id="email"
+          label="Email or username"
+          type="text"
+          icon={Mail}
+          required
+          placeholder="University email or username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={errors.email}
+        />
+
+        <Input
+          id="password"
+          label="Password"
+          type="password"
+          icon={Lock}
+          required
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={errors.password}
+        />
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center">
+            <input
+              id="remember-me"
+              name="remember-me"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded-lg cursor-pointer"
+            />
+            <label htmlFor="remember-me" className="ml-2 block text-xs font-bold text-slate-500 cursor-pointer">
+              Remember login ID
+            </label>
           </div>
 
-          <form className="space-y-4" onSubmit={handleLogin}>
-            <Input
-              id="email"
-              label="Email address or Username"
-              type="text"
-              icon={Mail}
-              required
-              placeholder="you@university.edu.gh or username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={errors.email}
-            />
-
-            <Input
-              id="password"
-              label="Password"
-              type="password"
-              icon={Lock}
-              required
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={errors.password}
-            />
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <input
-                  id="remember-me"
-                  name="remember-me"
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded-lg cursor-pointer"
-                />
-                <label htmlFor="remember-me" className="ml-2 block text-xs font-bold text-slate-500 cursor-pointer">
-                  Remember me
-                </label>
-              </div>
-
-              <div className="text-xs">
-                <Link to="/forgot-password" className="font-bold text-indigo-600 hover:text-indigo-700">
-                  Forgot password?
-                </Link>
-              </div>
-            </div>
-
-            <div>
-              <Button type="submit" className="w-full py-3" loading={loading}>
-                Sign In
-              </Button>
-            </div>
-          </form>
-
-          <div className="mt-6 border-t border-slate-100 pt-6 text-center text-xs">
-            <p className="font-semibold text-slate-500">
-              New here?{' '}
-              <Link to="/register" className="font-bold text-indigo-600 hover:text-indigo-700">
-                Create an account
-              </Link>
-            </p>
+          <div className="text-xs">
+            <Link to="/forgot-password" className="font-bold text-indigo-600 hover:text-indigo-700">
+              Forgot password?
+            </Link>
           </div>
         </div>
+
+        <div>
+          <Button type="submit" className="w-full py-3" loading={loading}>
+            Sign In
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-6 border-t border-slate-100 pt-6 text-center text-xs">
+        <p className="font-semibold text-slate-500">
+          New here?{' '}
+          <Link to="/register" className="font-bold text-indigo-600 hover:text-indigo-700">
+            Create an account
+          </Link>
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

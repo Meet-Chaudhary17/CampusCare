@@ -1,123 +1,43 @@
+import { Prisma } from '@prisma/client';
 import { BaseRepository } from './base.repository.js';
+import { consumeOtp } from '../services/otp.js';
 
 export class AuthRepository extends BaseRepository {
-  findCredential(email) { return this.prisma.accountCredential.findUnique({ where: { email } }); }
-  findAdmin(username) { return this.prisma.administrator.findUnique({ where: { username } }); }
-  findProfile(role, id) {
-    if (role === 'STUDENT') return this.prisma.student.findUnique({ where: { id }, include: { block: true } });
-    if (role === 'STAFF') return this.prisma.staff.findUnique({ where: { id }, include: { block: true } });
-    return this.prisma.administrator.findUnique({ where: { id } });
+  // Retrieve credentials and the public profile in one trip to PostgreSQL.
+  async loginRecord(identifier) {
+    const byEmail = identifier.includes('@');
+    const [row] = await this.prisma.$queryRaw`
+      SELECT c.user_id AS id, c.user_type AS role, c.email, c.password_hash AS "passwordHash",
+        c.email_verified AS verified, c.session_version AS version,
+        COALESCE(s.full_name,t.full_name,a.full_name) AS name,
+        COALESCE(s.block_id,t.block_id) AS "blockId", b.block_name AS block,
+        s.room_number AS "roomNumber", t.service_role AS "serviceRole",
+        COALESCE(NOT s.is_blocked,t.is_active,a.id IS NOT NULL) AS active
+      FROM account_credentials c
+      LEFT JOIN student s ON c.user_type='STUDENT' AND s.id=c.user_id
+      LEFT JOIN staff t ON c.user_type='STAFF' AND t.id=c.user_id
+      LEFT JOIN administrator a ON c.user_type='ADMINISTRATOR' AND a.id=c.user_id
+      LEFT JOIN hostel_block b ON b.id=COALESCE(s.block_id,t.block_id)
+      WHERE ${byEmail ? Prisma.sql`c.email=${identifier.toLowerCase()}` : Prisma.sql`c.user_type='ADMINISTRATOR' AND c.user_id=(SELECT id FROM administrator WHERE username=${identifier})`}
+      LIMIT 1`;
+    return row;
   }
-  createStudent(data, credential, otp) {
-    return this.prisma.$transaction(async (tx) => {
-      let studentFloor = 0;
-      const cleanRoom = data.roomNumber ? String(data.roomNumber).trim() : '';
-      if (/^\d+$/.test(cleanRoom) && cleanRoom.length >= 3) {
-        studentFloor = parseInt(cleanRoom.substring(0, cleanRoom.length - 2), 10);
-      }
-      const user = await tx.student.create({
-        data: {
-          ...data,
-          floor: studentFloor
-        }
-      });
-      await tx.accountCredential.create({ data: { ...credential, userId: user.id, userType: 'STUDENT' } });
-      await tx.otpVerification.create({ data: { ...otp, userId: user.id, userType: 'STUDENT' } });
-      return user;
+
+  findCredential(email) {
+    return this.prisma.accountCredential.findUnique({where:{email},select:{id:true,userId:true,userType:true,emailVerified:true}});
+  }
+
+  createVerifiedUser(record) {
+    const p = JSON.parse(record.payload);
+    return this.prisma.$transaction(async tx => {
+      await consumeOtp(tx, record);
+      const common = {fullName:p.full_name, email:p.email, phoneNumber:p.phone_number,blockId:p.block_id};
+      const user = record.userType === 'STUDENT'
+        ? await tx.student.create({ data:{ ...common, registrationNumber:p.registration_number,roomNumber:p.room_number,
+            floor:/^\d{3,6}$/.test(p.room_number) ? Number(p.room_number.slice(0,-2)) : 0 } })
+        : await tx.staff.create({data:{...common, employeeId:p.employee_id, serviceRole:p.primary_role, primaryRole:p.primary_role,isActive:false}});
+      await tx.accountCredential.create({data:{email:p.email,passwordHash:p.passwordHash,
+        emailVerified:true,userType:record.userType,userId:user.id}});
     });
   }
-  createStaff(data, credential, otp) {
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.staff.create({
-        data: {
-          ...data,
-          primaryRole: data.primaryRole || data.serviceRole,
-          secondaryRole: data.secondaryRole || null,
-          isActive: data.isActive !== undefined ? data.isActive : false
-        }
-      });
-      await tx.accountCredential.create({ data: { ...credential, userId: user.id, userType: 'STAFF' } });
-      await tx.otpVerification.create({ data: { ...otp, userId: user.id, userType: 'STAFF' } });
-      return user;
-    });
-  }
-  replaceOtp(otp) { return this.prisma.$transaction([this.prisma.otpVerification.updateMany({ where: { userType: otp.userType, userId: otp.userId, purpose: otp.purpose, verifiedAt: null }, data: { expiresAt: new Date() } }), this.prisma.otpVerification.create({ data: otp })]); }
-  findLatestOtp(userType, userId, purpose) { return this.prisma.otpVerification.findFirst({ where: { userType, userId, purpose, verifiedAt: null }, orderBy: { createdAt: 'desc' } }); }
-  updateOtp(id, data) { return this.prisma.otpVerification.update({ where: { id }, data }); }
-  deleteUnverifiedUser(email) { return this.prisma.$transaction(async (tx) => { const credential = await tx.accountCredential.findUnique({ where: { email } }); if (!credential || credential.emailVerified) return; await tx.otpVerification.deleteMany({ where: { userType: credential.userType, userId: credential.userId } }); await tx.accountCredential.deleteMany({ where: { id: credential.id } }); if (credential.userType === 'STUDENT') { await tx.student.deleteMany({ where: { id: credential.userId } }); } else if (credential.userType === 'STAFF') { await tx.staff.deleteMany({ where: { id: credential.userId } }); } }); }
-  createPendingOtp(otp) {
-    const email = JSON.parse(otp.payload).email;
-    return this.prisma.$transaction([
-      this.prisma.otpVerification.updateMany({
-        where: {
-          purpose: otp.purpose,
-          verifiedAt: null,
-          payload: { contains: `"email":"${email}"` }
-        },
-        data: { expiresAt: new Date() }
-      }),
-      this.prisma.otpVerification.create({ data: otp })
-    ]);
-  }
-  async findLatestRegistrationOtp(email) {
-    const otps = await this.prisma.otpVerification.findMany({
-      where: { purpose: 'REGISTRATION', verifiedAt: null },
-      orderBy: { createdAt: 'desc' }
-    });
-    return otps.find(o => o.payload && JSON.parse(o.payload).email === email);
-  }
-  createVerifiedUser(otpId, userType, payload) {
-    return this.prisma.$transaction(async (tx) => {
-      let userId;
-      if (userType === 'STUDENT') {
-        let studentFloor = 0;
-        const cleanRoom = payload.room_number ? String(payload.room_number).trim() : '';
-        if (/^\d+$/.test(cleanRoom) && cleanRoom.length >= 3) {
-          studentFloor = parseInt(cleanRoom.substring(0, cleanRoom.length - 2), 10);
-        }
-        const student = await tx.student.create({
-          data: {
-            registrationNumber: payload.registration_number,
-            fullName: payload.full_name,
-            email: payload.email,
-            phoneNumber: payload.phone_number,
-            roomNumber: payload.room_number,
-            floor: studentFloor,
-            blockId: payload.block_id
-          }
-        });
-        userId = student.id;
-      } else {
-        const staff = await tx.staff.create({
-          data: {
-            fullName: payload.full_name,
-            email: payload.email,
-            serviceRole: payload.service_role || payload.primary_role,
-            primaryRole: payload.primary_role || payload.service_role,
-            secondaryRole: payload.secondary_role || null,
-            isActive: false,
-            blockId: payload.block_id
-          }
-        });
-        userId = staff.id;
-      }
-      await tx.accountCredential.create({
-        data: {
-          email: payload.email,
-          passwordHash: payload.passwordHash,
-          emailVerified: true,
-          userType,
-          userId
-        }
-      });
-      await tx.otpVerification.update({
-        where: { id: otpId },
-        data: {
-          userId,
-          verifiedAt: new Date()
-        }
-      });
-    });
-  }
-  verifyCredential(id) { return this.prisma.accountCredential.update({ where: { id }, data: { emailVerified: true } }); }
 }

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Star, MessageSquare } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Star } from 'lucide-react';
 import { getAssignedRequests } from '../../services/staff.service';
 import { formatDate } from '../../utils/helpers';
 import Loader from '../../components/common/Loader';
@@ -7,14 +7,22 @@ import EmptyState from '../../components/common/EmptyState';
 
 export default function FeedbackPage() {
   const [feedbacks, setFeedbacks] = useState([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const fetchFeedbacks = async () => {
       try {
-        const res = await getAssignedRequests({ limit: 100, status: 'COMPLETED' });
-        const completedRequests = res.data.requests || [];
-        // Filter out completed requests that have feedback reviews
+        const completedRequests = [];
+        let page = 1;
+        while (active) {
+          const {data} = await getAssignedRequests({ page, limit:100, status:'COMPLETED' });
+          completedRequests.push(...data.requests);
+          if (!data.pagination.hasNextPage) break;
+          page++;
+        }
+        if (!active) return;
         const filtered = completedRequests
           .filter(r => r.feedback)
           .map(r => ({
@@ -27,21 +35,23 @@ export default function FeedbackPage() {
             rating: r.feedback.rating,
             comment: r.feedback.comment
           }));
-        setFeedbacks(filtered);
-      } catch (err) {
-        console.error('Failed to load staff feedback reviews', err);
+        setFeedbacks(filtered.sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt)));
+      } catch {
+        if (active) setFailed(true);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchFeedbacks();
+    return () => { active = false; };
   }, []);
 
+  if (failed) return <p className="panel" role="alert">Could not load reviews. Please reload.</p>;
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold text-slate-800">Reviews & Ratings</h2>
-        <p className="text-xs font-semibold text-slate-400 mt-1">Feedback reviews left by student residents on your completed tasks</p>
+        <p className="text-xs font-semibold text-slate-400 mt-1">Student feedback on your completed work.</p>
       </div>
 
       {loading ? (
@@ -51,7 +61,7 @@ export default function FeedbackPage() {
       ) : feedbacks.length === 0 ? (
         <EmptyState 
           title="No reviews yet" 
-          description="You haven't received any feedback reviews from students yet."
+          description="Reviews will appear here when a student rates your work."
           icon={Star}
         />
       ) : (

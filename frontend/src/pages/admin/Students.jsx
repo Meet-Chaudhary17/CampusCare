@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Search, UserMinus, UserCheck, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getStudents, toggleStudentBlock } from '../../services/admin.service';
@@ -11,6 +11,7 @@ import Pagination from '../../components/common/Pagination';
 export default function Students() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
@@ -18,32 +19,33 @@ export default function Students() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [hasPreviousPage, setHasPreviousPage] = useState(false);
 
-  const fetchStudents = async () => {
+  const fetchStudents = useCallback(async () => {
     setLoading(true);
     try {
       const params = { page, limit };
-      if (search.trim()) params.search = search;
+      if (query) params.search = query;
       
       const res = await getStudents(params);
       setStudents(res.data.students || []);
       setTotalPages(res.data.pagination?.totalPages || 1);
       setHasNextPage(res.data.pagination?.hasNextPage || false);
       setHasPreviousPage(res.data.pagination?.hasPreviousPage || false);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load students list.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, limit, query]);
 
   useEffect(() => {
-    fetchStudents();
-  }, [page]);
+    const initial = setTimeout(fetchStudents, 0);
+    return () => clearTimeout(initial);
+  }, [fetchStudents]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPage(1);
-    fetchStudents();
+    setQuery(search.trim());
   };
 
   const handleToggleBlock = async (studentId, currentBlocked) => {

@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Star, MessageSquareWarning, Filter } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useState, useEffect } from 'react';
+import { Star, Filter } from 'lucide-react';
 import { getFeedbacks } from '../../services/admin.service';
 import { formatDate } from '../../utils/helpers';
 import Loader from '../../components/common/Loader';
@@ -9,6 +8,7 @@ import Pagination from '../../components/common/Pagination';
 
 export default function Feedback() {
   const [feedbacks, setFeedbacks] = useState([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   
   // Pagination & Filtering
@@ -18,6 +18,7 @@ export default function Feedback() {
   const [ratingFilter, setRatingFilter] = useState('');
 
   useEffect(() => {
+    let current = true;
     const fetchFeedbacks = async () => {
       setLoading(true);
       try {
@@ -25,16 +26,19 @@ export default function Feedback() {
         if (ratingFilter) params.rating = ratingFilter;
         
         const res = await getFeedbacks(params);
+        if (!current) return;
+        setFailed(false);
         setFeedbacks(res.data.feedbacks || []);
         setTotalPages(res.data.pagination?.totalPages || 1);
-      } catch (err) {
-        toast.error('Failed to load feedback logs.');
+      } catch {
+        if (current) setFailed(true);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
     fetchFeedbacks();
-  }, [page, ratingFilter]);
+    return () => { current = false; };
+  }, [page, limit, ratingFilter]);
 
   return (
     <div className="space-y-6">
@@ -42,7 +46,7 @@ export default function Feedback() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-800">Feedback Reviews</h2>
-          <p className="text-xs font-semibold text-slate-400 mt-1">Monitor quality controls and student ratings reviews logs</p>
+          <p className="text-xs font-semibold text-slate-400 mt-1">Review ratings and comments from completed requests.</p>
         </div>
 
         <div className="flex gap-3 items-center justify-end">
@@ -70,7 +74,7 @@ export default function Feedback() {
         <div className="flex h-64 items-center justify-center">
           <Loader size="lg" />
         </div>
-      ) : feedbacks.length === 0 ? (
+      ) : failed ? <p role="alert">Could not load feedback. Please reload.</p> : feedbacks.length === 0 ? (
         <EmptyState 
           title="No feedback logs" 
           description="There are currently no reviews submitted by students."
@@ -119,8 +123,6 @@ export default function Feedback() {
             page={page}
             totalPages={totalPages}
             onPageChange={setPage}
-            hasNextPage={false} // wait! Feedbacks use simple offset pagination, no next check needed
-            hasPreviousPage={false}
           />
         </div>
       )}

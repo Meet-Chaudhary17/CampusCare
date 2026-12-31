@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+
 import { 
   ClipboardList, 
   Clock, 
@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   Lock,
   Eye,
-  EyeOff
+
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { 
@@ -20,7 +20,7 @@ import {
   generateCompletionOtp,
   verifyCompletionOtp
 } from '../../services/staff.service';
-import { formatDate, getStatusBadgeClass, getPriorityBadgeClass } from '../../utils/helpers';
+import { formatDate, getStatusBadgeClass, getPriorityBadgeClass, priorityLabel } from '../../utils/helpers';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -28,10 +28,10 @@ import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 
 export default function Dashboard() {
-  const [metrics, setMetrics] = useState({ pending: 0, inProgress: 0, completedToday: 0, rating: 5.0 });
+  const [metrics, setMetrics] = useState(null);
   const [requests, setRequests] = useState([]);
-  const [filteredRequests, setFilteredRequests] = useState([]);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, PENDING, IN_PROGRESS
+  const filteredRequests = requests.filter(r => activeTab === 'ALL' || r.status === (activeTab === 'PENDING' ? 'ASSIGNED' : activeTab));
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [startingRequestId, setStartingRequestId] = useState(null);
@@ -50,49 +50,42 @@ export default function Dashboard() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [viewedRequest, setViewedRequest] = useState(null);
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     setLoading(true);
     try {
       const [dashRes, reqRes] = await Promise.all([
         getDashboard(),
-        getAssignedRequests({ limit: 20 })
+        getAssignedRequests({ limit: 100, page:1 })
       ]);
       setMetrics({
-        pending: dashRes.data.totalAssigned || 0, // wait! In staff stats, totalAssigned represents pending tasks
+        pending: dashRes.data.totalAssigned || 0,
         inProgress: dashRes.data.inProgress || 0,
         completedToday: dashRes.data.completed || 0,
-        rating: dashRes.data.ratingAverage || 5.0
+        rating: dashRes.data.ratingAverage > 0 ? dashRes.data.ratingAverage : null
       });
 
 
-      const reqs = reqRes.data.requests || [];
+      const reqs = [...reqRes.data.requests];
+      for (let page=2; page<=reqRes.data.pagination.totalPages; page++) {
+        const next = await getAssignedRequests({limit:100,page});
+        reqs.push(...next.data.requests);
+      }
       setRequests(reqs);
-      applyFilter(reqs, activeTab);
-    } catch (err) {
+
+    } catch {
+      setMetrics(null);
       toast.error('Failed to load staff dashboard data.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadDashboardData();
   }, []);
 
-  const applyFilter = (list, tab) => {
-    if (tab === 'PENDING') {
-      setFilteredRequests(list.filter(r => r.status === 'ASSIGNED'));
-    } else if (tab === 'IN_PROGRESS') {
-      setFilteredRequests(list.filter(r => r.status === 'IN_PROGRESS' || r.status === 'OTP_PENDING'));
-    } else {
-      setFilteredRequests(list);
-    }
-  };
+  useEffect(() => {
+    const initial = setTimeout(loadDashboardData, 0);
+    return () => clearTimeout(initial);
+  }, [loadDashboardData]);
 
-  const handleTabChange = (tab) => {
-    setActiveTab(tab);
-    applyFilter(requests, tab);
-  };
+  const handleTabChange = setActiveTab;
 
   const handleStartWork = async (requestId) => {
     if (startingRequestId) return;
@@ -123,7 +116,7 @@ export default function Dashboard() {
       if (res.data && res.data.length > 0) {
         setSelectedStudentId(res.data[0].id);
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to fetch room occupants.');
     } finally {
       setOccupantsLoading(false);
@@ -179,9 +172,17 @@ export default function Dashboard() {
     );
   }
 
+  if (!metrics) return <div className="panel" role="alert">Unable to load assignments. <Button onClick={loadDashboardData}>Retry</Button></div>;
+
   return (
     <div className="space-y-6">
-      {/* Metrics Summary Grid */}
+      <div className="welcome rounded-3xl text-white">
+        <div>
+          <p className="text-sm text-indigo-100">Maintenance team</p>
+          <h2 className="my-2 font-extrabold">Your work queue</h2>
+          <p>{metrics.pending} pending · {metrics.inProgress} in progress</p>
+        </div>
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Pending */}
         <div className="p-5 bg-white border border-slate-100 rounded-2xl shadow-sm flex items-center justify-between">
@@ -219,11 +220,11 @@ export default function Dashboard() {
         {/* Avg. Rating */}
         <div className="p-5 bg-white border border-slate-100 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg. Rating</p>
-            <p className="text-2xl font-extrabold text-slate-800 mt-1">{Number(metrics.rating).toFixed(1)}</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{metrics.rating == null ? 'No ratings yet' : 'Average rating'}</p>
+            <p className="text-2xl font-extrabold text-slate-800 mt-1">{metrics.rating == null ? "—" : Number(metrics.rating).toFixed(1)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
-            <Star className="w-5 h-5 fill-amber-500" />
+            <Star className={metrics.rating == null ? 'w-5 h-5' : 'w-5 h-5 fill-amber-500'} />
           </div>
         </div>
       </div>
@@ -281,7 +282,7 @@ export default function Dashboard() {
                       {req.serviceType?.name || 'Service'}
                     </span>
                     <span className={`px-2.5 py-0.5 text-[9px] font-bold rounded-full border ${getPriorityBadgeClass(req.priority)}`}>
-                      {req.priority === 3 ? 'High' : req.priority === 2 ? 'Medium' : 'Low'} Priority
+                      {priorityLabel(req.priority)} Priority
                     </span>
                   </div>
 
@@ -497,7 +498,7 @@ export default function Dashboard() {
                 {viewedRequest.status.replace('_', ' ')}
               </span>
               <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${getPriorityBadgeClass(viewedRequest.priority)}`}>
-                {viewedRequest.priority === 3 ? 'High' : viewedRequest.priority === 2 ? 'Medium' : 'Low'} Priority
+                {priorityLabel(viewedRequest.priority)} Priority
               </span>
             </div>
 

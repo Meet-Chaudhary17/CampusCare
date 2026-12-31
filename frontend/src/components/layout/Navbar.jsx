@@ -1,52 +1,60 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Wrench } from 'lucide-react';
-import useAuth from '../../hooks/useAuth';
+import { useState, useEffect } from 'react'
+import { ArrowUpRight, Menu, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import Brand from './Brand'
 
-export default function Navbar() {
-  const navigate = useNavigate();
-  const { isAuthenticated, role } = useAuth();
+const links = [
+  ['services', 'Services'], ['how-it-works', 'How it works'],
+  ['about', 'Our team'], ['faq', 'FAQ'],
+]
 
-  const handleDashboardRedirect = () => {
-    if (role === 'STUDENT') navigate('/student/dashboard');
-    else if (role === 'STAFF') navigate('/staff/dashboard');
-    else if (role === 'ADMIN') navigate('/admin/dashboard');
-  };
+export default function Navbar({ dashboard }) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState('home')
+  useEffect(() => {
+    const sections = [['home'], ...links].map(([id]) => document.getElementById(id))
+    function update() {
+      const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+      setActive(bottom ? 'faq' : sections.findLast(el => el.getBoundingClientRect().top <= 130)?.id || 'home')
+    }
+    function escape(e) {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const anchor = sections.find(el => '#' + el.id === window.location.hash)
+    anchor?.scrollIntoView({ behavior:'instant' })
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [])
 
   return (
-    <header className="bg-white/80 backdrop-blur-md border-b border-slate-100 sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <span className="font-bold text-slate-800 text-base leading-tight">
-            Room-Bot <span className="text-indigo-600">Service</span>
-          </span>
-        </Link>
-
-        {/* Links */}
-        <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-500">
-          <a href="#features" className="hover:text-slate-900 transition-colors">Features</a>
-          <a href="#services" className="hover:text-slate-900 transition-colors">Services</a>
-          <a href="#about" className="hover:text-slate-900 transition-colors">About</a>
-          <a href="#faq" className="hover:text-slate-900 transition-colors">FAQ</a>
+    <header className="topbar">
+      <div className="frame bar-inner">
+        <Brand homeAnchor onClick={() => setOpen(false)} />
+        <nav id="site-menu" className={open ? 'site-nav is-open' : 'site-nav'} aria-label="Main">
+          {links.map(([id, text]) => (
+            <a key={id} href={'#' + id} onClick={() => setOpen(false)}
+              aria-current={active === id ? 'location' : undefined}>{text}</a>
+          ))}
+          <Link className="mobile-start" to={dashboard || '/register'} onClick={() => setOpen(false)}>
+            {dashboard ? 'Dashboard' : 'Get started'} <ArrowUpRight size={17} />
+          </Link>
         </nav>
-
-        {/* CTA Buttons */}
-        <div className="flex items-center gap-4">
-          <Link to="/login" className="text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">
-            Sign In
+        <div className="top-actions">
+          {!dashboard && <Link className="signin" to="/login">Sign in</Link>}
+          <Link className="action primary small" to={dashboard || '/register'}>
+            {dashboard ? 'Dashboard' : 'Get started'} <ArrowUpRight size={17} strokeWidth={2.4} />
           </Link>
-          <Link 
-            to="/register" 
-            className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 active:bg-indigo-800 transition-all shadow-md shadow-indigo-100"
-          >
-            Get Started
-          </Link>
+          <button className="menu-toggle" aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}>
+            {open ? <X /> : <Menu />}
+          </button>
         </div>
       </div>
     </header>
-  );
+  )
 }

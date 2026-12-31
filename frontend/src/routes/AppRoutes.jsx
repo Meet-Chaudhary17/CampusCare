@@ -1,8 +1,8 @@
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense, useLayoutEffect } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 
 // Auth Route Guards
-import ProtectedRoute from './ProtectedRoute';
+
 import RoleRoute from './RoleRoute';
 
 // Layouts
@@ -21,33 +21,39 @@ import Unauthorized from '../pages/Unauthorized';
 import NotFound from '../pages/NotFound';
 
 // Student Portal Pages
-import StudentDashboard from '../pages/student/Dashboard';
-import StudentCreateRequest from '../pages/student/CreateRequest';
-import StudentMyRequests from '../pages/student/MyRequests';
-import StudentComplaints from '../pages/student/Complaints';
-import StudentFeedback from '../pages/student/Feedback';
-import StudentNotifications from '../pages/student/Notifications';
-import StudentProfile from '../pages/student/Profile';
+const StudentDashboard = lazy(() => import('../pages/student/Dashboard'));
+const StudentCreateRequest = lazy(() => import('../pages/student/CreateRequest'));
+const StudentMyRequests = lazy(() => import('../pages/student/MyRequests'));
+const StudentComplaints = lazy(() => import('../pages/student/Complaints'));
+const StudentFeedback = lazy(() => import('../pages/student/Feedback'));
+const StudentNotifications = lazy(() => import('../pages/student/Notifications'));
+const StudentProfile = lazy(() => import('../pages/student/Profile'));
 
 // Staff Portal Pages
-import StaffDashboard from '../pages/staff/Dashboard';
-import StaffHistory from '../pages/staff/History';
-import StaffFeedback from '../pages/staff/Feedback';
-import StaffNotifications from '../pages/staff/Notifications';
-import StaffProfile from '../pages/staff/Profile';
+const StaffDashboard = lazy(() => import('../pages/staff/Dashboard'));
+const StaffHistory = lazy(() => import('../pages/staff/History'));
+const StaffFeedback = lazy(() => import('../pages/staff/Feedback'));
+const StaffNotifications = lazy(() => import('../pages/staff/Notifications'));
+const StaffProfile = lazy(() => import('../pages/staff/Profile'));
 
 // Admin Portal Pages
-import AdminDashboard from '../pages/admin/Dashboard';
-import AdminStudents from '../pages/admin/Students';
-import AdminStaff from '../pages/admin/Staff';
-import AdminBlocks from '../pages/admin/Blocks';
-import AdminServiceTypes from '../pages/admin/ServiceTypes';
-import AdminRequests from '../pages/admin/Requests';
-import AdminComplaints from '../pages/admin/Complaints';
-import AdminFeedback from '../pages/admin/Feedback';
+const AdminDashboard = lazy(() => import('../pages/admin/Dashboard'));
+const AdminStudents = lazy(() => import('../pages/admin/Students'));
+const AdminStaff = lazy(() => import('../pages/admin/Staff'));
+const AdminBlocks = lazy(() => import('../pages/admin/Blocks'));
+const AdminServiceTypes = lazy(() => import('../pages/admin/ServiceTypes'));
+const AdminRequests = lazy(() => import('../pages/admin/Requests'));
+const AdminComplaints = lazy(() => import('../pages/admin/Complaints'));
+const AdminFeedback = lazy(() => import('../pages/admin/Feedback'));
 
 export default function AppRoutes() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    if (pathname === "/" && window.location.hash) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
   return (
+    <Suspense fallback={<div className="grid min-h-screen place-items-center" role="status">Loading CampusCare...</div>}>
     <Routes>
       {/* Public Routes */}
       <Route path="/" element={<Home />} />
@@ -123,5 +129,6 @@ export default function AppRoutes() {
       {/* Catch-all 404 */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }

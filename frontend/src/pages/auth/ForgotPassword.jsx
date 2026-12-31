@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import AuthLayout from '../../components/layout/AuthLayout';
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -35,41 +36,37 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="mt-2 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-slate-100 rounded-2xl border border-slate-100 sm:px-10">
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-slate-800">Reset your password</h2>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Enter your registered email to receive a recovery OTP</p>
-          </div>
-
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <Input
-              id="email"
-              label="Email address"
-              type="email"
-              icon={Mail}
-              required
-              placeholder="you@university.edu.gh"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              error={error}
-            />
-
-            <div>
-              <Button type="submit" className="w-full py-3" loading={loading}>
-                Send Recovery OTP
-              </Button>
-            </div>
-          </form>
-
-          <div className="mt-6 text-center text-xs font-bold">
-            <Link to="/login" className="text-indigo-600 hover:text-indigo-700">
-              Back to Sign In
-            </Link>
-          </div>
-        </div>
+    <AuthLayout>
+      <div className="mb-6">
+        <h2 className="text-xl font-bold text-slate-800">Reset your password</h2>
+        <p className="text-xs font-semibold text-slate-400 mt-1">Enter your email to receive a recovery code.</p>
       </div>
-    </div>
+
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <Input
+          id="email"
+          label="Email address"
+          type="email"
+          icon={Mail}
+          required
+          placeholder="you@university.edu"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={error}
+        />
+
+        <div>
+          <Button type="submit" className="w-full py-3" loading={loading}>
+            Send Recovery OTP
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-6 text-center text-xs font-bold">
+        <Link to="/login" className="text-indigo-600 hover:text-indigo-700">
+          Back to Sign In
+        </Link>
+      </div>
+    </AuthLayout>
   );
 }

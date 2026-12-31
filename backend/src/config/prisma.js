@@ -5,7 +5,7 @@ const getDatabaseUrl = () => {
   try {
     const url = new URL(env.DATABASE_URL);
     if (!url.searchParams.has('connection_limit')) {
-      url.searchParams.set('connection_limit', '50');
+      url.searchParams.set('connection_limit', '10');
     }
     if (!url.searchParams.has('pool_timeout')) {
       url.searchParams.set('pool_timeout', '20');
@@ -21,11 +21,11 @@ const getDatabaseUrl = () => {
 
 const prismaClient = new PrismaClient({
   datasources: { db: { url: getDatabaseUrl() } },
-  log: env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+  log: [],
 });
 
-export const prisma = globalThis.__roomBotPrisma ?? prismaClient;
+export const prisma = globalThis.__campusCarePrisma ?? prismaClient;
 
 if (env.NODE_ENV !== 'production') {
-  globalThis.__roomBotPrisma = prisma;
+  globalThis.__campusCarePrisma = prisma;
 }

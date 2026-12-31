@@ -40,7 +40,8 @@ export const getStatusBadgeClass = (status) => {
 };
 
 export const getPriorityBadgeClass = (priority) => {
-  if (priority === 1) return 'bg-slate-50 text-slate-700 border-slate-200';
-  if (priority === 2) return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (priority === 1 || priority === 'LOW') return 'bg-slate-50 text-slate-700 border-slate-200';
+  if (priority === 2 || priority === 'NORMAL') return 'bg-amber-50 text-amber-700 border-amber-200';
   return 'bg-rose-50 text-rose-700 border-rose-200';
 };
+export const priorityLabel = priority => ({1:'Low',2:'Medium',3:'High',LOW:'Low',NORMAL:'Medium',HIGH:'High'})[priority] || 'Medium';

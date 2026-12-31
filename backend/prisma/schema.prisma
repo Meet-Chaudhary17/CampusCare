@@ -86,18 +86,18 @@ model Student {
   feedback           Feedback[]
 
   @@index([blockId])
+  @@index([blockId, roomNumber])
   @@map("student")
 }
 
 model Staff {
+  employeeId       String?          @unique @db.VarChar(50) @map("employee_id")
   id               Int              @id @default(autoincrement())
   fullName         String           @db.VarChar(100) @map("full_name")
   email            String           @unique @db.VarChar(150)
   serviceRole      ServiceRole      @map("service_role")
   primaryRole      ServiceRole      @default(CLEANING) @map("primary_role")
-  secondaryRole    ServiceRole?     @map("secondary_role")
   floor            Int?
-  currentWorkload  Float            @default(0.0) @map("current_workload")
   blockId          Int              @map("block_id")
   isActive         Boolean          @default(true) @map("is_active")
   phoneNumber      String?          @db.VarChar(20) @map("phone_number")
@@ -106,10 +106,10 @@ model Staff {
   block            HostelBlock      @relation(fields: [blockId], references: [id], onUpdate: Cascade, onDelete: Restrict)
   assignedRequests ServiceRequest[] @relation("AssignedStaff")
   feedback         Feedback[]
-  categoryStats    StaffCategoryStats[]
 
   @@index([blockId])
   @@index([serviceRole])
+  @@index([blockId, serviceRole, isActive])
   @@map("staff")
 }
 
@@ -133,6 +133,7 @@ model AccountCredential {
   email              String   @unique @db.VarChar(150)
   passwordHash       String   @db.VarChar(255) @map("password_hash")
   emailVerified      Boolean  @default(false) @map("email_verified")
+  sessionVersion Int @default(0) @map("session_version")
   lastPasswordChange DateTime? @map("last_password_change")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
@@ -147,7 +148,8 @@ model OtpVerification {
   userType  UserType   @map("user_type")
   userId    Int?       @map("user_id")
   payload   String?    @db.Text
-  otpCode   String     @db.VarChar(10) @map("otp_code")
+  scope     String? @unique @db.VarChar(200)
+  otpCode   String     @db.VarChar(64) @map("otp_code")
   purpose   OtpPurpose
   attempts  Int        @default(0)
   expiresAt DateTime   @map("expires_at")
@@ -169,7 +171,6 @@ model ServiceCategory {
   createdAt    DateTime         @default(now()) @map("created_at")
   updatedAt    DateTime         @updatedAt @map("updated_at")
   requests     ServiceRequest[]
-  staffStats   StaffCategoryStats[]
 
   @@map("service_category")
 }
@@ -188,7 +189,6 @@ model ServiceRequest {
   startedAt       DateTime?     @map("started_at")
   completedAt     DateTime?     @map("completed_at")
   cancelledAt     DateTime?     @map("cancelled_at")
-  pausedDuration  Int?          @map("paused_duration")
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
   student         Student       @relation(fields: [studentId], references: [id], onUpdate: Cascade, onDelete: Restrict)
@@ -201,6 +201,9 @@ model ServiceRequest {
   @@index([requestStatus])
   @@index([categoryId])
   @@index([createdAt])
+  @@index([assignedStaffId, requestStatus])
+  @@index([categoryId, roomNumber, requestStatus])
+  @@index([studentId, createdAt])
   @@map("service_request")
 }
 
@@ -292,18 +295,5 @@ model Notification {
   @@index([role, userId, isRead])
   @@index([createdAt])
   @@map("notification")
-}
-
-model StaffCategoryStats {
-  id             Int             @id @default(autoincrement())
-  staffId        Int             @map("staff_id")
-  categoryId     Int             @map("category_id")
-  completedCount Int             @default(0) @map("completed_count")
-  averageTime    Float           @default(0.0) @map("average_time")
-  staff          Staff           @relation(fields: [staffId], references: [id], onDelete: Cascade)
-  category       ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-
-  @@unique([staffId, categoryId])
-  @@map("staff_category_stats")
 }
 

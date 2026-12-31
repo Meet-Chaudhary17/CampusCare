@@ -1,4 +1,4 @@
-name: Room-Bot CI Pipeline
+name: CampusCare CI
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Dependencies
         run: |
@@ -43,20 +43,13 @@ jobs:
         run: |
           cd backend
           npx prisma generate
-          npx prisma db push
+          npx prisma migrate deploy
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/room_bot_service?schema=public
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/room_bot_service?schema=test
 
       - name: Run Integration Tests
         run: |
           cd backend
           npm test
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/room_bot_service?schema=public
-          JWT_SECRET: dummyjwtsecretkeyvalue123456789012
-          OTP_EXPIRY_MINUTES: 10
-          CLIENT_URL: http://localhost:5173
-          SMTP_HOST: smtp.mailtrap.io
-          SMTP_PORT: 2525
-          SMTP_USER: dummyuser
-          SMTP_PASS: dummypass
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/room_bot_service?schema=test

@@ -126,7 +126,7 @@ Example request:
 ```json
 {
     "email":"student@vit.ac.in",
-    "password":"Password@123"
+    "password":"<user-supplied password>"
 }
 ```
 
@@ -290,7 +290,7 @@ Content-Type: application/json
   "email":"meet@vitstudent.ac.in",
   "block":"A",
   "roomNumber":"A-203",
-  "password":"Password@123"
+  "password":"<user-supplied password>"
 }
 ```
 
@@ -337,7 +337,7 @@ Not Required
   "email":"rahul@roombot.com",
   "block":"B",
   "role":"Cleaning",
-  "password":"Password@123"
+  "password":"<user-supplied password>"
 }
 ```
 
@@ -423,7 +423,7 @@ Not Required
 ```json
 {
   "email":"meet@vitstudent.ac.in",
-  "password":"Password@123"
+  "password":"<user-supplied password>"
 }
 ```
 
@@ -504,7 +504,7 @@ Allows the user to reset the account password using the verified OTP.
 {
     "email":"meet@vitstudent.ac.in",
     "otp":"482731",
-    "newPassword":"NewPassword@123"
+    "newPassword":"<user-supplied password>"
 }
 ```
 
@@ -2869,7 +2869,7 @@ curl -X POST http://localhost:5000/api/v1/auth/login \
 -H "Content-Type: application/json" \
 -d '{
   "email":"meet@vitstudent.ac.in",
-  "password":"Password@123"
+  "password":"<user-supplied password>"
 }'
 ```
 

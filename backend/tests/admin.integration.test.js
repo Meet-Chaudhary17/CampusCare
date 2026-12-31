@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { testDatabase, cleanFixtures } from './database.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 
 process.env.NODE_ENV = 'test';
 process.env.PORT = '5002';
-process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://roombot:change_this_database_password@127.0.0.1:5432/roombot?schema=test';
+process.env.DATABASE_URL = testDatabase();
 process.env.JWT_SECRET = 'test-only-secret-that-is-at-least-thirty-two-characters';
 process.env.JWT_EXPIRES_IN = '24h';
 process.env.OTP_EXPIRY_MINUTES = '10';
@@ -15,12 +15,7 @@ process.env.CLIENT_URL = 'http://localhost:5173';
 const { app } = await import('../src/app.js');
 const { prisma } = await import('../src/config/prisma.js');
 
-async function cleanDb() {
-  const tableNames = ['feedback', 'service_request', 'otp_verification', 'audit_log', 'account_credentials', 'student', 'staff', 'administrator', 'hostel_block', 'service_category', 'complaint', 'complaint_category'];
-  for (const tableName of tableNames) {
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${tableName}" RESTART IDENTITY CASCADE;`);
-  }
-}
+async function cleanDb() { await cleanFixtures(prisma); }
 
 async function seedRequired() {
   await prisma.serviceCategory.createMany({
@@ -44,23 +39,20 @@ describe('Administrator Module Integration Tests', () => {
   let adminToken, studentToken, adminUser, studentUser, staffUser, testRequest, testComplaint;
 
   beforeAll(async () => {
-    const execSync = (await import('child_process')).execSync;
-    execSync('npx prisma db push --accept-data-loss', {
-      env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL }
-    });
+    await prisma.$connect();
   }, 30000);
 
   beforeEach(async () => {
     await cleanDb();
     await seedRequired();
 
-    const passwordHash = await bcrypt.hash('Password123!', 12);
+    const passwordHash = await bcrypt.hash('Password123!', 4);
 
     // Create administrator
     adminUser = await prisma.administrator.create({
       data: {
         fullName: 'Admin User',
-        username: 'Meetu_17',
+        username: 'fixture_admin',
         email: 'admin@roombot.local'
       }
     });
@@ -99,8 +91,8 @@ describe('Administrator Module Integration Tests', () => {
     });
 
     // Tokens
-    adminToken = jwt.sign({ userId: adminUser.id, role: 'ADMINISTRATOR', email: adminUser.email }, process.env.JWT_SECRET);
-    studentToken = jwt.sign({ userId: studentUser.id, role: 'STUDENT', email: studentUser.email }, process.env.JWT_SECRET);
+    adminToken = jwt.sign({ version:0, exp:Math.floor(Date.now()/1000)+3600, userId: adminUser.id, role: 'ADMINISTRATOR', email: adminUser.email }, process.env.JWT_SECRET);
+    studentToken = jwt.sign({ version:0, exp:Math.floor(Date.now()/1000)+3600, userId: studentUser.id, role: 'STUDENT', email: studentUser.email }, process.env.JWT_SECRET);
 
     // Request
     testRequest = await prisma.serviceRequest.create({
@@ -335,7 +327,7 @@ describe('Administrator Module Integration Tests', () => {
 
       expect(response.body.data).toMatchObject({
         name: 'Admin User',
-        username: 'Meetu_17',
+        username: 'fixture_admin',
         email: 'admin@roombot.local'
       });
     });
@@ -357,5 +349,34 @@ describe('Administrator Module Integration Tests', () => {
       expect(response.body.data[0].action).toBe('BLOCK_STUDENT');
       expect(response.body.data[0].administrator).toBe('Admin User');
     });
+  });
+
+  it('keeps dashboard counts, service availability and complaint details consistent for the portals',async()=>{
+    await prisma.accountCredential.create({data:{userType:'STUDENT',userId:studentUser.id,email:studentUser.email,passwordHash:'unused',emailVerified:true}});
+    const api='/api/v1/';
+    const studentGet=route=>request(app).get(api+'students/'+route).set('Authorization','Bearer '+studentToken);
+    const dashboard=await studentGet('dashboard').expect(200);
+    expect(dashboard.body.data).toMatchObject({complaintCount:1,averageRating:null,requestStats:[{requestStatus:'ASSIGNED',_count:{_all:1}}]});
+    const login=await request(app).post('/api/v1/auth/login').send({email:adminUser.username,password:'Password123!'}).expect(200);
+    expect(login.body.data.user.role).toBe('ADMINISTRATOR');
+    const admin='Bearer '+adminToken;
+    const complaints=await request(app).get(api+'admin/complaints?view=portal').set('Authorization',admin).expect(200);
+    expect(complaints.body.data.complaints[0]).toMatchObject({id:testComplaint.id,student:{name:studentUser.fullName},status:'SUBMITTED'});
+    const toggle=api+'admin/service-types/1/toggle';
+    await request(app).patch(toggle).set('Authorization','Bearer '+studentToken).send({isActive:false}).expect(403);
+    await request(app).patch(toggle).set('Authorization',admin).send({isActive:false}).expect(200);
+    expect((await studentGet('service-types').expect(200)).body.data.map(row=>row.id)).toEqual([2]);
+    const submit=()=>request(app).post(api+'students/service-requests').set('Authorization','Bearer '+studentToken)
+      .send({category_id:1,title:'Clean room',description:'Sweep floor',room_number:'wrong',priority:'HIGH'});
+    await submit().expect(404);
+    await request(app).patch(toggle).set('Authorization',admin).send({isActive:true}).expect(200);
+    await submit().expect(409);
+    await request(app).patch(api+'students/service-requests/'+testRequest.id+'/cancel').set('Authorization','Bearer '+studentToken).expect(200);
+    const job=await submit().expect(201);
+    expect(job.body.data).toMatchObject({priority:'HIGH',assignedStaffId:staffUser.id,roomNumber:studentUser.roomNumber});
+    const list=await studentGet('service-requests?limit=5&status=ASSIGNED&search=Clean').expect(200);
+    expect(list.body.data.pagination.total).toBe(1);
+    await request(app).post(api+'auth/logout').set('Authorization','Bearer '+studentToken).expect(200);
+    await studentGet('dashboard').expect(401);
   });
 });

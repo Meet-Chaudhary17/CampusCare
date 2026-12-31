@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { User, Mail, Shield, BookOpen, Star, Calendar, Home } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Mail, Shield, BookOpen, Calendar, Home } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import { getProfile } from '../../services/staff.service';
 import { formatDate } from '../../utils/helpers';
@@ -15,8 +15,8 @@ export default function Profile() {
       try {
         const res = await getProfile();
         setProfileData(res.data);
-      } catch (err) {
-        console.error('Failed to load profile details', err);
+      } catch {
+        setProfileData(null);
       } finally {
         setLoading(false);
       }
@@ -25,7 +25,7 @@ export default function Profile() {
   }, []);
 
   const getInitials = (name) => {
-    return name ? name.split(' ').map(n => n[0]).join('').toUpperCase() : 'ET';
+    return name ? name.split(' ').map(n => n[0]).join('').toUpperCase() : '?';
   };
 
   if (loading) {
@@ -36,10 +36,12 @@ export default function Profile() {
     );
   }
 
+  if (!profileData) return <p className="panel" role="alert">Unable to load your profile. Please reload.</p>;
+
   return (
     <div className="max-w-2xl mx-auto bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-sm">
       {/* Profile Banner */}
-      <div className="h-32 bg-indigo-600 relative flex items-end justify-center sm:justify-start px-6 pb-4">
+      <div className="profile-illustration h-32 bg-indigo-600 relative flex items-end justify-center sm:justify-start px-6 pb-4">
         <div className="absolute top-1/2 left-6 sm:translate-y-2 translate-y-4">
           <div className="w-24 h-24 rounded-full border-4 border-white bg-indigo-100 flex items-center justify-center text-indigo-600 font-extrabold text-2xl shadow-md">
             {getInitials(user?.name)}
@@ -60,7 +62,7 @@ export default function Profile() {
             <Mail className="w-5 h-5 text-indigo-600" />
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Email</p>
-              <p className="text-xs font-bold text-slate-700">{user?.email}</p>
+              <p className="text-xs font-bold text-slate-700">{profileData?.email}</p>
             </div>
           </div>
 
@@ -69,7 +71,7 @@ export default function Profile() {
             <BookOpen className="w-5 h-5 text-indigo-600" />
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Employee ID</p>
-              <p className="text-xs font-bold text-slate-700">{user?.employeeId}</p>
+              <p className="text-xs font-bold text-slate-700">{profileData?.employeeId || 'Not provided'}</p>
             </div>
           </div>
 
@@ -78,7 +80,7 @@ export default function Profile() {
             <Shield className="w-5 h-5 text-indigo-600" />
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Specialization</p>
-              <p className="text-xs font-bold text-slate-700">{user?.role || 'Maintenance'}</p>
+              <p className="text-xs font-bold text-slate-700">{profileData?.role || 'Maintenance'}</p>
             </div>
           </div>
 
@@ -96,7 +98,7 @@ export default function Profile() {
             <Calendar className="w-5 h-5 text-indigo-600" />
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Member Since</p>
-              <p className="text-xs font-bold text-slate-700">{formatDate(user?.createdAt)}</p>
+              <p className="text-xs font-bold text-slate-700">{formatDate(profileData?.createdAt)}</p>
             </div>
           </div>
         </div>
@@ -105,12 +107,12 @@ export default function Profile() {
         <div className="p-5 bg-amber-50/40 border border-amber-100 rounded-2xl flex items-center justify-around text-center">
           <div className="space-y-1">
             <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wide">Average Rating</p>
-            <p className="text-2xl font-extrabold text-amber-700">{Number(profileData?.ratingAverage || 5.0).toFixed(1)}</p>
+            <p className="text-2xl font-extrabold text-amber-700">{profileData?.feedbackCount && profileData.ratingAverage > 0 ? profileData.ratingAverage.toFixed(1) : '—'}</p>
           </div>
           <div className="w-px h-10 bg-amber-200" />
           <div className="space-y-1">
             <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wide">Reviews Count</p>
-            <p className="text-2xl font-extrabold text-amber-700">{profileData?.feedbackCount || 0}</p>
+            <p className="text-2xl font-extrabold text-amber-700">{profileData?.feedbackCount ?? '—'}</p>
           </div>
         </div>
       </div>

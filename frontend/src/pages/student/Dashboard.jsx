@@ -1,23 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import ServiceArt from '../../components/ServiceArt';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { 
   Plus, 
   History, 
-  Loader2, 
   AlertCircle, 
   CheckCircle2, 
   MessageSquare, 
   Star,
-  Sparkles,
-  Wind,
-  Lightbulb,
-  Droplet,
-  FolderOpen,
+  ArrowUpRight,
   Activity
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
-import { getRequestHistory } from '../../services/student.service';
-import { getComplaints } from '../../services/student.service';
+import { getStudentDashboard } from '../../services/student.service';
 import { formatDate, getStatusBadgeClass } from '../../utils/helpers';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -39,33 +34,14 @@ export default function Dashboard() {
     const fetchDashboardData = async () => {
       setLoading(true);
       try {
-        const [reqRes, compRes] = await Promise.all([
-          getRequestHistory({ limit: 10 }),
-          getComplaints()
-        ]);
-        const reqs = Array.isArray(reqRes.data) ? reqRes.data : (reqRes.data?.requests || reqRes.data || []);
-        setRequests(reqs);
-
-        // Calculate aggregates
-        const active = reqs.filter(r => ['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'OTP_PENDING'].includes(r.requestStatus || r.status)).length;
-        const completed = reqs.filter(r => (r.requestStatus || r.status) === 'COMPLETED').length;
-        
-        setActiveCount(active);
-        setCompletedCount(completed);
-
-        // Calculate dynamic average rating given
-        const ratedRequests = reqs.filter(r => r.feedback);
-        if (ratedRequests.length > 0) {
-          const sum = ratedRequests.reduce((acc, r) => acc + r.feedback.rating, 0);
-          setAvgRating((sum / ratedRequests.length).toFixed(1));
-        } else {
-          setAvgRating('N/A');
-        }
-
-        // Fetch complaints to get count
-
-        setComplaintCount(compRes.data?.length || 0);
-      } catch (err) {
+        const { data } = await getStudentDashboard();
+        const counts = Object.fromEntries(data.requestStats.map(row => [row.requestStatus,row._count._all]));
+        setRequests(data.recentRequests);
+        setActiveCount((counts.PENDING || 0) + (counts.ASSIGNED || 0) + (counts.IN_PROGRESS || 0));
+        setCompletedCount(counts.COMPLETED || 0);
+        setAvgRating(data.averageRating > 0 ? data.averageRating.toFixed(1) : '—');
+        setComplaintCount(data.complaintCount);
+      } catch {
         setError('Failed to load dashboard metrics. Please reload.');
       } finally {
         setLoading(false);
@@ -75,13 +51,7 @@ export default function Dashboard() {
     fetchDashboardData();
   }, []);
 
-  const serviceCategories = [
-    { name: 'Cleaning', icon: Sparkles, color: 'bg-blue-50 text-blue-600', role: 'CLEANING' },
-    { name: 'AC Maintenance', icon: Wind, color: 'bg-cyan-50 text-cyan-600', role: 'GENERAL' },
-    { name: 'Electrical', icon: Lightbulb, color: 'bg-amber-50 text-amber-600', role: 'ELECTRICIAN' },
-    { name: 'Plumbing', icon: Droplet, color: 'bg-blue-50 text-indigo-600', role: 'PLUMBER' },
-    { name: 'Furniture', icon: FolderOpen, color: 'bg-purple-50 text-purple-600', role: 'CARPENTER' },
-  ];
+  const serviceCategories = ['Cleaning', 'Electrical', 'Plumbing', 'AC Maintenance', 'Furniture'];
 
   if (loading) {
     return (
@@ -91,17 +61,19 @@ export default function Dashboard() {
     );
   }
 
+  if (error) return <p className="panel flex gap-2" role="alert"><AlertCircle size={18} />{error}</p>;
+
   return (
     <div className="space-y-6">
       {/* Welcome Banner Card */}
-      <div className="p-6 bg-gradient-to-r from-indigo-600 to-violet-600 rounded-3xl text-white shadow-xl shadow-indigo-100 flex flex-col justify-between">
+      <div className="welcome rounded-3xl text-white shadow-xl shadow-indigo-100 flex flex-col justify-between">
         <div className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-indigo-100">Good morning</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-indigo-100">Student portal</p>
           <h1 className="text-2xl font-extrabold flex items-center gap-2">
-            Welcome back, {user?.name?.split(' ')[0] || 'Kwame'} 👋
+            Welcome back, {(user?.name || user?.fullName || user?.full_name || 'Student').split(' ')[0]}
           </h1>
           <p className="text-xs text-indigo-100 font-semibold max-w-sm leading-normal">
-            You have {activeCount} active requests and {completedCount} completed.
+            {activeCount} active {activeCount === 1 ? 'request' : 'requests'} · {completedCount} completed
           </p>
         </div>
 
@@ -134,7 +106,7 @@ export default function Dashboard() {
           <div>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Requests</p>
             <p className="text-2xl font-extrabold text-slate-800 mt-1">{activeCount}</p>
-            <p className="text-[10px] font-medium text-slate-400 mt-0.5">Currently in progress</p>
+            <p className="text-[10px] font-medium text-slate-400 mt-0.5">Open requests</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
             <Activity className="w-5 h-5" />
@@ -168,12 +140,12 @@ export default function Dashboard() {
         {/* Average Rating */}
         <div className="p-5 bg-white border border-slate-100 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg. Rating Given</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Average rating given</p>
             <p className="text-2xl font-extrabold text-slate-800 mt-1">{avgRating}</p>
-            <p className="text-[10px] font-medium text-slate-400 mt-0.5">Out of 5.0</p>
+            <p className="text-[10px] font-medium text-slate-400 mt-0.5">{avgRating === '—' ? 'No ratings yet' : 'Out of 5'}</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-            <Star className="w-5 h-5 fill-purple-600" />
+          <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-700 flex items-center justify-center">
+            <Star className="w-5 h-5" fill={avgRating === '—' ? 'none' : 'currentColor'} />
           </div>
         </div>
       </div>
@@ -235,23 +207,13 @@ export default function Dashboard() {
             <p className="text-[10px] text-slate-400 font-semibold mt-0.5">Choose a service category to get started</p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
-            {serviceCategories.map((cat, idx) => (
-              <button
-                key={idx}
-                onClick={() => navigate('/student/services', { state: { category: cat.name } })}
-                className={`
-                  w-full p-4 rounded-xl flex items-center gap-4 transition-all duration-200 text-left hover:scale-[1.01] active:scale-100
-                  ${cat.color} bg-opacity-70 hover:bg-opacity-90
-                `}
-              >
-                <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-sm">
-                  <cat.icon className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-800">{cat.name}</p>
-                  <p className="text-[10px] text-slate-400 font-semibold mt-0.5">Automated allocation to {cat.role.toLowerCase()} staff</p>
-                </div>
+          <div className="quick-list">
+            {serviceCategories.map((category, index) => (
+              <button key={category} className={"service-" + index}
+                onClick={() => navigate("/student/services", { state: { category } })}>
+                <ServiceArt index={index} />
+                {category}
+                <ArrowUpRight size={17} />
               </button>
             ))}
           </div>
